@@ -535,3 +535,108 @@ button:hover { background: #bedcff }
 @container (max-width: 300px) {
   .cohorts :is(th, td) { padding-inline: 2px }
 }
+
+/* Campaign journey */
+.ops-notice, .ops-buttons, .ops-filter, .ops-filter label { display: flex; gap: 10px; align-items: center }
+.ops-notice { font-size: 13px; color: var(--muted) }
+.ops-notice .icon, .ops-bar.lower strong, .ops-funnel > div:last-child strong { color: var(--teal) }
+.ops-compare { background: #0c182b; border-radius: 10px; padding: 16px 18px }
+.ops-compare h3 { color: #d0ddf1; font-size: 14px }
+.ops-bar {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr) 78px;
+  align-items: center;
+  gap: 0 10px;
+  margin-top: 12px;
+}
+.ops-bar strong { font-size: 18px; text-align: right }
+.ops-bar small { grid-column: 2/-1; font: 12px/1.4 var(--mono) }
+.ops-bar progress { width: 100%; height: 9px }
+.ops-bar:not(.lower) progress::-webkit-progress-value { background: #779ad5 }
+.ops-bar:not(.lower) progress::-moz-progress-bar { background: #779ad5 }
+.ops-buttons, .ops-filter, .ops-filter label { flex-wrap: wrap }
+.ops-buttons button { font-size: 14px }
+.ops-buttons [aria-pressed=true] { background: #153941; color: var(--teal); border-color: #52b6aa }
+.ops-details { border-block: 1px solid var(--line); padding: 12px 0 }
+.ops-details > * + * { margin-top: 14px }
+.ops-details summary { color: var(--blue); font-weight: 550; font-size: 14px }
+.ops-details .examples { display: flex }
+.ops-details .tool { text-align: left }
+.ops-answer { font-size: 14px; line-height: 1.8 }
+.ops-answer:empty { margin: 0 }
+.ops-funnel { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px }
+.ops-funnel > div {
+  position: relative;
+  display: grid;
+  padding: 14px 18px;
+  background: #132640;
+  border-radius: 9px;
+}
+.ops-funnel > div:last-child { background: #123039 }
+.ops-funnel > div + div::before {
+  content: "";
+  position: absolute;
+  top: calc(50% - 6px);
+  left: -10px;
+  width: 10px;
+  height: 10px;
+  border-top: 2px solid #678bbb;
+  border-right: 2px solid #678bbb;
+  transform: rotate(45deg);
+}
+.ops-funnel strong { font-size: 28px; line-height: 1.4 }
+.ops-funnel span { color: #dce7fa; font-size: 14px; font-weight: 550 }
+.ops-funnel small { font-size: 13px }
+.ops-filter { justify-content: space-between }
+.ops-filter label { font-weight: 600; max-width: 100% }
+.ops-filter select {
+  font: inherit;
+  color: var(--ink);
+  border: 1px solid #405a7e;
+  background: #0a1425;
+  border-radius: 8px;
+  padding: 8px 12px;
+  max-width: 100%;
+  min-height: 44px;
+}
+.ops-history { padding: 18px; border-radius: 10px; background: #0b1729 }
+.ops-history h3 { color: var(--blue); font-size: 17px }
+.ops-history ol { padding: 0; margin: 18px 0 0; list-style: none }
+.ops-history li {
+  display: grid;
+  grid-template-columns: 124px minmax(0, 1fr);
+  position: relative;
+  padding: 0 0 18px 22px;
+  margin-left: 5px;
+  border-left: 1px solid #324d73;
+  font-size: 14px;
+}
+.ops-history li:last-child { padding-bottom: 0; border-color: transparent }
+.ops-history li::before {
+  content: "";
+  position: absolute;
+  top: 5px;
+  left: -5px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: #8fbaf3;
+}
+.ops-history li.attempt::before { background: #ffce85 }
+.ops-history li.order::before { background: var(--teal) }
+@container (max-width: 880px) {
+  .ops-work td:first-child { grid-column: 1/-1; color: var(--blue) }
+}
+@media (max-width: 1000px) {
+  .ops-funnel { grid-template-columns: minmax(0, 1fr); gap: 4px }
+  .ops-funnel > div { grid-template-columns: 1fr 36px 1fr; align-items: center; padding: 8px 10px }
+  .ops-funnel > div + div::before { display: none }
+  .ops-funnel strong { font-size: 21px; text-align: center }
+  .ops-funnel small { text-align: right }
+}
+@media (max-width: 620px) {
+  .ops-history li { grid-template-columns: minmax(0, 1fr) }
+  .ops-history, .ops-compare { padding: 12px }
+  .ops-filter select { font-size: 16px }
+  .ops-buttons button { padding-inline: 10px; font-size: 13px }
+}

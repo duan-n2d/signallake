@@ -10,6 +10,8 @@
   <link rel="stylesheet" href="./style.css">
   <script defer src="./data.js"></script>
   <script defer src="./query.js"></script>
+  <script defer src="./operations-data.js"></script>
+  <script defer src="./operations.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -26,6 +28,7 @@
     <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5"/></symbol>
     <symbol id="flask" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3m-6 11h8"/></symbol>
     <symbol id="flow" viewBox="0 0 24 24"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 6h6q3 0 3 3v6M6 9v6q0 3 3 3h6"/></symbol>
+    <symbol id="journey" viewBox="0 0 24 24"><circle cx="5" cy="6" r="2.5"/><circle cx="19" cy="18" r="2.5"/><path d="M7.5 6H17a3 3 0 0 1 0 6H7a3 3 0 0 0 0 6h9.5"/></symbol>
     <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3.5 5v6q0 7 8.5 11 8.5-4 8.5-11V5ZM8 12l3 3 5-6"/></symbol>
     <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
     <symbol id="repeat" viewBox="0 0 24 24"><path d="m16 2 4 4-4 4m4-4H8a5 5 0 0 0-5 5m5 11-4-4 4-4m-4 4h12a5 5 0 0 0 5-5"/></symbol>
@@ -51,6 +54,7 @@
         <p class="eyebrow">Workspace</p>
         <a href="#overview" data-view="overview"><svg class="icon" aria-hidden="true"><use href="#overview-icon"/></svg> Overview</a>
         <a href="#ask" data-view="ask"><svg class="icon" aria-hidden="true"><use href="#workbench"/></svg> Ask AI <small>Local</small></a>
+        <a href="#operations" data-view="operations"><svg class="icon" aria-hidden="true"><use href="#journey"/></svg> Campaign journey</a>
         <a href="#customers" data-view="customers"><svg class="icon" aria-hidden="true"><use href="#people"/></svg> Customer 360</a>
         <a href="#metrics" data-view="metrics"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg> Metric Explorer</a>
         <p class="eyebrow">Data &amp; tools</p>

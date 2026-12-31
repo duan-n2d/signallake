@@ -543,7 +543,11 @@
       ], 'checks')), lineage());
   }
 
-  const panels = { overview, ask, customers, metrics, lakehouse, intelligence, agents, health };
+  function operations() {
+    SignalLakeOperations.render(window.SIGNALLAKE_OPERATIONS, { view, el, icon, note, card, table, fmt });
+  }
+
+  const panels = { overview, ask, operations, customers, metrics, lakehouse, intelligence, agents, health };
   function closeMenu() {
     menu.setAttribute('aria-expanded', 'false');
   }
@@ -579,7 +583,14 @@
       }
     }
     document.title = 'SignalLake — ' + heading.textContent;
-    document.querySelector('.top .eyebrow').textContent = page === 'ask' ? 'Ask AI  /  EN + VI' : 'Retail analytics';
+    const ops = page === 'operations';
+    const source = ops ? window.SIGNALLAKE_OPERATIONS.snapshot : D.snapshot;
+    document.querySelector('.top .eyebrow').textContent = ops ? 'Operations V3  /  Simulated VND' :
+      page === 'ask' ? 'Ask AI  /  EN + VI' : 'Retail analytics';
+    asOf.dateTime = source.as_of + (ops ? '+07:00' : '');
+    asOf.textContent = 'As of ' + date(source.as_of.slice(0, 10)) + (ops ? ' · ' + source.as_of.slice(11) + ' ICT' : '');
+    document.querySelector('#snapshot-id').textContent = source.id;
+    document.querySelector('#source-id').textContent = source.id;
     panels[page]();
     window.scrollTo(0, 0);
   }
@@ -592,11 +603,7 @@
     return;
   }
   const asOf = document.querySelector('#as-of');
-  asOf.dateTime = D.snapshot.as_of;
-  asOf.textContent = 'As of ' + date(D.snapshot.as_of);
   snapshot.textContent = 'Synthetic · Read-only';
-  document.querySelector('#snapshot-id').textContent = D.snapshot.id;
-  document.querySelector('#source-id').textContent = D.snapshot.id;
   window.addEventListener('hashchange', () => {
     render();
     heading.focus({ preventScroll: true });

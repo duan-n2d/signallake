@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import operations from '../operations/build.cjs';
 
 const source = path.dirname(fileURLToPath(import.meta.url));
 // Only these reviewed bytes may leave the input directory. A synthetic flag
@@ -67,12 +68,18 @@ if (!approved.has(createHash('sha256').update(bytes).digest('hex'))) {
 }
 const data = JSON.parse(bytes);
 validate(data);
+// V3 has no file input. Only the local generator supplies its separate VND snapshot.
+const journey = operations.build();
 
 const dest = path.resolve(out);
 fs.mkdirSync(dest); // Never merge with or overwrite an existing directory.
-for (const file of ['index.html', 'style.css', 'query.js', 'app.js']) {
+for (const file of ['index.html', 'style.css', 'query.js', 'operations.js', 'app.js']) {
   fs.copyFileSync(path.join(source, file), path.join(dest, file), fs.constants.COPYFILE_EXCL);
 }
-const json = JSON.stringify(data).replaceAll('<', '\\u003c');
-fs.writeFileSync(path.join(dest, 'data.js'), 'window.SIGNALLAKE_DEMO = ' + json + ';\n', { flag: 'wx' });
+function writeData(file, name, report) {
+  const json = JSON.stringify(report).replaceAll('<', '\\u003c');
+  fs.writeFileSync(path.join(dest, file), 'window.' + name + ' = ' + json + ';\n', { flag: 'wx' });
+}
+writeData('data.js', 'SIGNALLAKE_DEMO', data);
+writeData('operations-data.js', 'SIGNALLAKE_OPERATIONS', journey);
 console.log('Static export: ' + dest);

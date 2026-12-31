@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="description" content="SignalLake · Read-only synthetic retail analytics">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>SignalLake — Overview</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c172a' rx='7'/%3E%3Cpath d='M4 14Q10 6 16 11T28 8M4 22Q10 14 16 19T28 16' stroke='%2364e2d0' fill='none' stroke-width='3'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <script defer src="./data.js"></script>
+  <script defer src="./app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="overview-icon" viewBox="0 0 24 24">
+      <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
+      <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
+    </symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M10 4C11 10 12 12 18 13 12 14 11 15 10 22 9 15 8 14 2 13 8 12 9 10 10 4ZM19 2v6m-3-3h6"/></symbol>
+    <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6"/></symbol>
+    <symbol id="chart" viewBox="0 0 24 24"><path d="M4 20V10m5 10V4m5 16v-7m5 7V7"/></symbol>
+    <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5"/></symbol>
+    <symbol id="flask" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v7L4 19q-1 2 2 2h12q3 0 2-2l-6-9V3m-6 11h8"/></symbol>
+    <symbol id="flow" viewBox="0 0 24 24"><rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 6h6q3 0 3 3v6M6 9v6q0 3 3 3h6"/></symbol>
+    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 3.5 5v6q0 7 8.5 11 8.5-4 8.5-11V5ZM8 12l3 3 5-6"/></symbol>
+    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M7 3v4m10-4v4M3 10h18"/></symbol>
+    <symbol id="repeat" viewBox="0 0 24 24"><path d="m16 2 4 4-4 4m4-4H8a5 5 0 0 0-5 5m5 11-4-4 4-4m-4 4h12a5 5 0 0 0 5-5"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></symbol>
+    <symbol id="menu" viewBox="0 0 24 24"><path d="M3 6h18M3 12h18M3 18h18"/></symbol>
+  </svg>
+  <a class="skip" href="#workspace">Skip to content</a>
+  <div class="app">
+    <aside class="rail">
+      <a class="brand" href="#overview">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none" stroke-linecap="round" stroke-width="3.4" aria-hidden="true">
+          <path d="M3 13Q10 3 18 9T33 6" stroke="#67edd7"/>
+          <path d="M3 21Q10 11 18 17T33 14" stroke="#58baf7"/>
+          <path d="M3 29Q10 19 18 25T33 22" stroke="#868bff"/>
+        </svg>
+        SignalLake
+      </a>
+      <button id="menu-button" aria-expanded="false" aria-controls="navigation">
+        <svg class="icon" aria-hidden="true"><use href="#menu"/></svg> Menu
+      </button>
+      <nav id="navigation" aria-label="Workspace">
+        <p class="eyebrow">Workspace</p>
+        <a href="#overview" data-view="overview"><svg class="icon" aria-hidden="true"><use href="#overview-icon"/></svg> Overview</a>
+        <a href="#ask" data-view="ask"><svg class="icon" aria-hidden="true"><use href="#spark"/></svg> Ask AI <small>Demo</small></a>
+        <a href="#customers" data-view="customers"><svg class="icon" aria-hidden="true"><use href="#people"/></svg> Customer 360</a>
+        <a href="#metrics" data-view="metrics"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg> Metric Explorer</a>
+        <p class="eyebrow">Data &amp; tools</p>
+        <a href="#lakehouse" data-view="lakehouse"><svg class="icon" aria-hidden="true"><use href="#layers"/></svg> Lakehouse Explorer</a>
+        <a href="#intelligence" data-view="intelligence"><svg class="icon" aria-hidden="true"><use href="#flask"/></svg> Intelligence Lab</a>
+        <a href="#agents" data-view="agents"><svg class="icon" aria-hidden="true"><use href="#flow"/></svg> Agent Studio</a>
+        <a href="#health" data-view="health"><svg class="icon" aria-hidden="true"><use href="#shield"/></svg> Data Health</a>
+      </nav>
+      <div class="rail-meta">
+        <div><span class="dot"></span> Local snapshot</div>
+        <code id="snapshot-id"></code>
+        <small>No live AI or cloud writes</small>
+      </div>
+    </aside>
+    <main id="workspace" tabindex="-1">
+      <header class="top">
+        <div>
+          <span class="eyebrow">Retail analytics</span>
+          <h1 id="heading" tabindex="-1">Overview</h1>
+        </div>
+        <div class="metadata">
+          <span class="date"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg><time id="as-of"></time></span>
+          <span id="snapshot" class="badge">Loading snapshot</span>
+        </div>
+      </header>
+      <div id="view"></div>
+      <noscript>Enable JavaScript to explore this synthetic, read-only snapshot.</noscript>
+      <footer class="foot">SignalLake <span>·</span> Synthetic retail data <span>·</span> <code id="source-id"></code></footer>
+    </main>
+  </div>
+</body>
+</html>

@@ -18,4 +18,6 @@ Run `python -m signallake` to generate the synthetic UTF-8 JSON sample.
 
 Rates are fractions in [0, 1]. When no buyer is eligible, both counts are 0 and the rate is `null`, including in verified evidence. Render it as undefined. A failed verification yields `abstained` with an empty evidence list.
 
+The V2 workbench reads this same artifact. The default build continues to record the v1 trace for Agent Studio. Interactive `--question` traces extend each evidence entry with the resolved plan, exact rows, totals, ratio components where applicable and a display formula. Only an explicit `--output` writes a queried artifact. The static exporter accepts the reviewed default build only.
+
 `snapshot.id` fingerprints the inclusive `as_of` date, distinct visible events sorted by event ID and the metric definition. Raw duplicate deliveries and future events stay in local Bronze. Its row count and the duplicate and future audit counts can differ for the same ID. Compare the full JSON when checking artifact reproducibility.

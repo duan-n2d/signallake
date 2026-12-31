@@ -9,6 +9,7 @@
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230c172a' rx='7'/%3E%3Cpath d='M4 14Q10 6 16 11T28 8M4 22Q10 14 16 19T28 16' stroke='%2364e2d0' fill='none' stroke-width='3'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="./style.css">
   <script defer src="./data.js"></script>
+  <script defer src="./query.js"></script>
   <script defer src="./app.js"></script>
 </head>
 <body>
@@ -17,7 +18,9 @@
       <rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/>
       <rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>
     </symbol>
-    <symbol id="spark" viewBox="0 0 24 24"><path d="M10 4C11 10 12 12 18 13 12 14 11 15 10 22 9 15 8 14 2 13 8 12 9 10 10 4ZM19 2v6m-3-3h6"/></symbol>
+    <symbol id="workbench" viewBox="0 0 24 24"><path d="M3 4h18v16H3zM3 9h18M8 16v-2m4 2v-4m4 4v-1"/></symbol>
+    <symbol id="history" viewBox="0 0 24 24"><path d="M3 4v5h5M3 9a9 9 0 1 1 1 9m8-11v5l3 2"/></symbol>
+    <symbol id="help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 .4-1 1-1 2m0 2v.2"/></symbol>
     <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="4"/><path d="M2 21v-2a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v2M16 4a4 4 0 0 1 0 8m2 3q4 1 4 6"/></symbol>
     <symbol id="chart" viewBox="0 0 24 24"><path d="M4 20V10m5 10V4m5 16v-7m5 7V7"/></symbol>
     <symbol id="layers" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5Zm0 5 10 5 10-5M2 17l10 5 10-5"/></symbol>
@@ -47,7 +50,7 @@
       <nav id="navigation" aria-label="Workspace">
         <p class="eyebrow">Workspace</p>
         <a href="#overview" data-view="overview"><svg class="icon" aria-hidden="true"><use href="#overview-icon"/></svg> Overview</a>
-        <a href="#ask" data-view="ask"><svg class="icon" aria-hidden="true"><use href="#spark"/></svg> Ask AI <small>Demo</small></a>
+        <a href="#ask" data-view="ask"><svg class="icon" aria-hidden="true"><use href="#workbench"/></svg> Ask AI <small>Local</small></a>
         <a href="#customers" data-view="customers"><svg class="icon" aria-hidden="true"><use href="#people"/></svg> Customer 360</a>
         <a href="#metrics" data-view="metrics"><svg class="icon" aria-hidden="true"><use href="#chart"/></svg> Metric Explorer</a>
         <p class="eyebrow">Data &amp; tools</p>

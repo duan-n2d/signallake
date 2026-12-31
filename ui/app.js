@@ -266,7 +266,8 @@
     const columns = daily ? [['Date', 'date'], ['Orders', 'order_count'], ['Revenue (u)', 'revenue']] : [
       ['Buyer ID', 'customer_id'], ['First order', 'first_order_date'], ['Channel', 'channel'],
       ['Country', 'country'], ['First value band', 'first_order_value_band'],
-      ...(spend ? [['Orders', 'orders'], ['Revenue (u)', 'total_revenue']]
+      ...(plan.firstOnly ? [['First value (u)', 'first_order_value']]
+        : spend ? [['Orders', 'orders'], ['Revenue (u)', 'total_revenue']]
         : plan.family === 'observed' ? [['Orders', 'orders']]
           : [['Matured', 'matured'], ['Repeat 30d', r => r.repeat_30d === null ? 'Pending' : r.repeat_30d]])
     ];
@@ -343,7 +344,7 @@
     const help = action('Supported queries', () => toggle(guide), 'help');
     const recall = action('History', () => { updateHistory(); toggle(history); }, 'history');
     function toggle(panel) {
-      for (const [section, button, id] of [[guide, help, 'guide'], [history, recall, 'history']]) {
+      for (const [section, button, id] of [[guide, help, 'guide'], [history, recall, 'query-history']]) {
         section.id = id;
         section.hidden = section !== panel || !section.hidden;
         button.setAttribute('aria-controls', id);

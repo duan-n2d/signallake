@@ -259,7 +259,23 @@ def check_workbench(page, d):
     submit("revenue from 2026-06-15 to 2026-06-21")
     expect(answer).to_have_text("110 u")
     expect(rows.locator("td:first-child")).to_have_text(["2026-06-16", "2026-06-17", "2026-06-21"])
+    submit("How many first observed orders in June?")
+    expect(answer).to_have_text("16")
+    expect(rows).to_have_count(16)
+    expect(view.locator(".bucket-plot strong")).to_have_text(["12", "4", "0", "0", "0"])
+    submit("total first observed order value in June")
+    expect(answer).to_have_text("765 u")
+    expect(view.locator(".math")).to_have_text("Σ first_order_value = 765 u")
+    expect(rows.first.locator("td").last).to_have_text("30")
+    submit("Doanh thu từ tháng 5")
+    expect(answer).to_have_text("2,054 u")
+    expect(view.locator(".bucket-plot strong")).to_have_text(["1,027", "1,027"])
+    submit("orders for web buyers")
+    expect(answer).to_have_text("47")
     for text, reason in [
+        ("How many orders and web buyers?", "Clarify the question"),
+        ("buyers with 2+ orders during May", "Different data grains"),
+        ("Khách hàng có ít nhất 2 đơn trong tháng 5", "Different data grains"),
         ("unsupported", "Unsupported question"),
         ("sales", "Clarify the question"),
         ("orders 2026-07", "Outside snapshot coverage"),
@@ -268,6 +284,7 @@ def check_workbench(page, d):
     ]:
         submit(text)
         expect(view.locator(".abstention")).to_contain_text(reason)
+        expect(view.locator(".report, .evidence")).to_have_count(0)
         expect(answer).to_have_count(0)
         expect(chart).to_have_count(0)
         expect(rows).to_have_count(0)
@@ -279,6 +296,12 @@ def check_workbench(page, d):
     expect(status).to_contain_text("Unsupported question")
     history.press("Space")
     recent = view.locator(".recent")
+    expect(recent).to_be_visible()
+    assert history.evaluate("""button => {
+        const targets = button.ariaControlsElements;
+        return targets.length === 1 && targets[0] === document.querySelector('#view .recent')
+            && document.querySelectorAll('[id="' + button.getAttribute('aria-controls') + '"]').length === 1;
+    }""")
     expect(recent.get_by_role("button")).to_have_count(7)  # six queries and Clear
     expect(recent.get_by_role("button").first).to_have_text(hostile)
     expect(view.locator("img,script")).to_have_count(0)

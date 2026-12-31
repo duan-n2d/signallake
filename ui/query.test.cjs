@@ -163,6 +163,44 @@ test('first-order attributes intersect exactly, including a real measured zero',
   reject('orders SYN-99-999', 'unavailable');
 });
 
+test('first orders use one first value per buyer, distinct from ongoing cohort totals', () => {
+  for (const text of ['How many first observed orders in June?', 'June first orders', 'Số đơn hàng đầu tiên tháng 6']) {
+    const result = ask(text);
+    assert.equal(result.value, 16);
+    assert.equal(result.plan.dateField, 'first_order_date');
+    assert.deepEqual(result.rows, data.customers.filter(c => c.first_order_date.startsWith('2026-06')));
+    assert.equal(describe(result).formula, 'Count distinct customer_id = 16');
+  }
+  for (const text of ['total first observed order value in June', 'June first order value',
+    'Tổng giá trị đơn hàng đầu tiên trong tháng 6']) {
+    const result = ask(text);
+    assert.equal(result.value, 765);
+    assert.equal(describe(result).formula, 'Σ first_order_value = 765 u');
+  }
+  assert.equal(ask('June cohort orders').value, 20);
+  assert.equal(ask('June cohort revenue').value, 877);
+});
+
+test('dated multiple orders require an explicit first-order cohort', () => {
+  for (const text of ['buyers with 2+ orders during May', 'customers with at least two orders in May',
+    'Khách hàng có ít nhất 2 đơn trong tháng 5', 'observed repeat rate May']) reject(text, 'grain');
+  assert.equal(ask('May cohort buyers with 2+ orders').value, 6);
+});
+
+test('conjoined measures cannot silently become a buyer filter', () => {
+  for (const text of ['How many orders and web buyers?', 'orders and VN customers',
+    'Số đơn hàng và khách hàng web']) reject(text, 'clarify');
+  assert.equal(ask('orders for web buyers').value, 47);
+  assert.equal(ask('đơn hàng của khách hàng web').value, 47);
+});
+
+test('from a month includes subsequent dates through the anchor', () => {
+  for (const text of ['Doanh thu từ tháng 5', 'doanh thu tu thang 5 nam 2026', 'Revenue from May']) {
+    checkPeriod(text, '2026-05-01', '2026-06-30', 46, 2054);
+  }
+  assert.equal(ask('Doanh thu tháng 5').value, 1027);
+});
+
 test('buyer attributes never slice time-filtered order totals', () => {
   for (const text of ['web orders last week', 'doanh thu tuần trước ở Việt Nam', 'orders for SYN-02-000 today',
     'June AOV SG', 'revenue 2026-06-24 store', 'last 7 days orders first order value under 50',

@@ -97,7 +97,7 @@ const SignalLakeQuery = (() => {
   // (including negation or unsupported breakdowns) cannot silently disappear.
   const measures = [
     ['share', /^(?:observed repeat(?: purchase| buyer| customer)? rate|t[iy] le (?:khach hang )?mua lai quan sat)/],
-    ['multiple', /^(?:observed repeat(?: buyers?| customers?| count| purchase count)|observed repeaters|buyers with 2\+ orders|khach(?: hang)? mua lai quan sat)/],
+    ['multiple', /^(?:observed repeat(?: buyers?| customers?| count| purchase count)|observed repeaters|(?:buyers|customers) with (?:2\+|at least (?:2|two)) orders|khach(?: hang)? (?:mua lai quan sat|co (?:2\+|it nhat 2) don(?: hang)?))/],
     ['rate', /^(?:(?:matured )?(?:repeat(?: purchase| buyer| customer| order)?|repurchase|retention) rate|ru1_conversion_rate_30d|t[iy] le (?:khach(?: hang)? )?(?:mua lai|quay lai))/],
     ['repeaters', /^(?:(?:matured )?(?:repeat(?:ing)? (?:buyers?|customers?)|repeaters?|repeat (?:purchase )?count)|(?:khach(?: hang)?|nguoi) (?:da )?(?:mua lai|quay lai))/],
     ['eligible', /^(?:(?:eligible|matured?) (?:customers?|buyers?)|(?:customers?|buyers?) (?:eligible|matured?)|(?:khach(?: hang)?|nguoi mua) (?:du dieu kien|du 30 ngay|da truong thanh))/],
@@ -123,9 +123,10 @@ const SignalLakeQuery = (() => {
   const chooseRepeat = 'Choose “observed repeat rate” for buyers with 2+ orders or “30-day repeat rate” for eligible buyers.';
   const unsupported = 'Use a supported measure, period and filters. Comparisons, forecasts and SQL are unavailable.';
   const phrases = [
-    ['cohort', /^(?:cohort_month|cohort|first order date|first observed|nhom khach moi)/],
+    ['cohort', /^(?:cohort_month|cohort|first order date|nhom khach moi)/],
     ['window', /^(?:30[ -]?days?|30 ngay|30d)/],
-    ['band', /^(?:first order value(?: band)?|first_order_value_band|gia tri don dau)/],
+    ['band', /^(?:first order value(?: band|(?= (?:under|50|at least)))|first_order_value_band|gia tri don dau)/],
+    ['first', /^(?:first observed|first(?= (?:orders?|purchases?)\b)|dau tien)/],
     ['channel', /^(?:channel|kenh)/],
     ['country', /^(?:country|quoc gia)/],
     ['all', /^(?:all time|full snapshot)/],
@@ -160,10 +161,13 @@ const SignalLakeQuery = (() => {
         if (!valid(start) || !valid(end) || start > end) {
           return abstain('clarify', 'Check the calendar dates and put the earlier date first.');
         }
-        if (['from', 'tu'].includes(previous) && label === 'Calendar day') return abstain('clarify', chooseTime);
-        period = { start, end, label, monthly };
+        const from = ['from', 'tu'].includes(previous);
+        if (from && label === 'Calendar day') return abstain('clarify', chooseTime);
+        period = from && monthly && start <= anchor
+          ? { start, end: anchor, label: 'Through anchor date', monthly: false }
+          : { start, end, label, monthly };
         token = when[0];
-      } else if (metric && ['for', 'of', 'cua', 'dimension'].includes(previous)) {
+      } else if (metric && !flags.has('joined') && ['for', 'of', 'cua', 'dimension'].includes(previous)) {
         // A noun in "revenue for web buyers" introduces a population, not a second measure.
         token = match(text, /^(?:customers?|buyers?|khach(?: hang)?)/)?.[0];
         if (token) flags.add('population');
@@ -195,6 +199,7 @@ const SignalLakeQuery = (() => {
         if (match(text, /^(?:past week|tuan qua)/)) return abstain('clarify', chooseTime);
         return abstain('unsupported', unsupported);
       }
+      if (metric && ['and', 'va'].includes(token)) flags.add('joined');
       previous = dimension ? 'dimension' : token;
       text = text.slice(token.length).trimStart();
     }
@@ -216,11 +221,16 @@ const SignalLakeQuery = (() => {
       return abstain('clarify', metrics[metric].family === 'observed' ? chooseRepeat : chooseTime);
     }
     const cohort = flags.has('cohort');
+    const firstOnly = flags.has('first');
+    if (firstOnly && metrics[metric].family !== 'orders') return abstain('clarify', chooseMetric);
+    if (period && metrics[metric].family === 'observed' && !cohort) {
+      return abstain('grain', 'Buyer totals cannot identify two orders within a period. For first-order cohorts, try “May cohort observed repeat count”.');
+    }
     if (cohort && !period) return abstain('clarify', 'Specify the first-order cohort, for example “June cohort”.');
     if (period && flags.has('genericBuyer') && !cohort) {
       return abstain('clarify', 'Do you mean a first-order cohort? Try “June cohort buyers”. Active buyers by order date are unavailable.');
     }
-    return { metric, period, filters, cohort };
+    return { metric, period, filters, cohort, firstOnly };
   }
 
   // One aggregation for the answer and every chart bucket. Keep ratios
@@ -230,8 +240,8 @@ const SignalLakeQuery = (() => {
     let totals;
     if (plan.family === 'orders') {
       const daily = plan.source === 'revenue_daily';
-      const orders = sum(daily ? 'order_count' : 'orders');
-      const amount = daily ? 'revenue' : 'total_revenue';
+      const orders = plan.firstOnly ? rows.length : sum(daily ? 'order_count' : 'orders');
+      const amount = plan.firstOnly ? 'first_order_value' : daily ? 'revenue' : 'total_revenue';
       const revenue = rows.reduce((n, row) => n + Math.round(100 * row[amount]), 0) / 100;
       totals = { orders, revenue };
     } else if (plan.family === 'observed') {
@@ -258,14 +268,15 @@ const SignalLakeQuery = (() => {
     }
     const parsed = parse(question, anchor);
     if (parsed.status) return parsed;
-    const { metric, period, filters, cohort } = parsed;
+    const { metric, period, filters, cohort, firstOnly } = parsed;
     const { label, unit = 'count', id, ratio, family } = metrics[metric];
     const filtered = Object.keys(filters).length > 0;
-    const daily = family === 'orders' && !filtered && !cohort;
+    const daily = family === 'orders' && !filtered && !cohort && !firstOnly;
     const start = data.revenue_daily[0]?.date;
     const end = data.snapshot.as_of;
     const plan = {
-      metric, label, unit, family, filters, anchor,
+      metric, unit, family, filters, anchor, firstOnly,
+      label: firstOnly ? { orders: 'First observed orders', revenue: 'First order value', aov: 'Average first order value' }[metric] : label,
       source: daily ? 'revenue_daily' : 'customers',
       dateField: daily ? 'date' : 'first_order_date',
       period: period || { start, end, label: 'Full snapshot' }
@@ -275,7 +286,7 @@ const SignalLakeQuery = (() => {
         ? 'The whole period must fall within ' + start + ' to ' + end + '. No partial totals are shown.'
         : 'This snapshot has no observed orders.', plan);
     }
-    if (!daily && period) {
+    if (!daily && !firstOnly && period) {
       if (family === 'orders' && !(cohort && period.monthly)) {
         return abstain('grain', 'Daily totals have no buyer, country, channel or value band. Remove the filter or ask for the full snapshot. Buyer totals cannot isolate order dates.', plan);
       }
@@ -292,7 +303,7 @@ const SignalLakeQuery = (() => {
     const totals = summarize(plan, rows);
     const [numerator, denominator] = ratio ? ratio.map(key => totals[key]) : [null, null];
     return {
-      status: 'answered', plan, metric_id: id || data.metric_definition.id, snapshot_id: data.snapshot.id,
+      status: 'answered', plan, metric_id: firstOnly ? 'first_' + metric : id || data.metric_definition.id, snapshot_id: data.snapshot.id,
       as_of: end, value: totals[metric], numerator, denominator, totals, rows
     };
   }
@@ -303,13 +314,13 @@ const SignalLakeQuery = (() => {
     const daily = plan.source === 'revenue_daily';
     const spend = plan.family === 'orders';
     const orderField = daily ? 'order_count' : 'orders';
-    const amountField = daily ? 'revenue' : 'total_revenue';
+    const amountField = plan.firstOnly ? 'first_order_value' : daily ? 'revenue' : 'total_revenue';
     const scaled = unit === 'fraction' ? value * 100 : value;
     const display = value === null ? 'N/A' : decimal.format(scaled)
       + (unit === 'fraction' ? '%' : unit === 'units' ? ' u' : '');
     const op = value !== null && Math.abs(Number(decimal.format(scaled)) - scaled) > 1e-10 ? '≈' : '=';
     const formula = {
-      orders: `Σ ${orderField} = ${t.orders}`,
+      orders: plan.firstOnly ? `Count distinct customer_id = ${t.orders}` : `Σ ${orderField} = ${t.orders}`,
       revenue: `Σ ${amountField} = ${t.revenue} u`,
       aov: `${t.revenue} u ÷ ${t.orders} orders ${op} ${display}`,
       observed: `Count distinct customer_id = ${rows.length}`,
@@ -320,10 +331,11 @@ const SignalLakeQuery = (() => {
       rate: `${t.repeaters} repeaters ÷ ${t.eligible} eligible ${op} ${display}`
     }[metric];
     const summary = spend
-      ? `${t.orders} completed ${t.orders === 1 ? 'order' : 'orders'} · ${t.revenue} fictional units`
+      ? `${t.orders} ${plan.firstOnly ? 'first observed' : 'completed'} ${t.orders === 1 ? 'order' : 'orders'} · ${t.revenue} fictional units`
       : plan.family === 'observed' ? `${t.multiple} with 2+ orders · ${t.observed} observed buyers`
         : `${t.observed} observed · ${t.eligible} eligible · ${t.repeaters} repeaters`;
-    let caveat = daily ? 'Only completed orders. Dates without a source row have no completed orders.'
+    let caveat = plan.firstOnly ? 'One first observed completed order per buyer. Subsequent orders are excluded.'
+      : daily ? 'Only completed orders. Dates without a source row have no completed orders.'
       : spend ? 'All completed orders through the snapshot cutoff for these buyers. Dates and attributes describe their first order.'
         : plan.family === 'observed' ? 'Counts 2+ completed orders through the snapshot cutoff, including buyers with incomplete follow-up. No 30-day window applies.'
         : 'Cohorts use the first observed order. Only buyers with 30 full days qualify. A repeat requires another completed order on days 1–30.';

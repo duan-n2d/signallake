@@ -9,7 +9,7 @@ Ask AI replays the supplied question and abstains on others. The recorded answer
 From the UI root in PowerShell, use the installed Node.js, Python, Playwright and Chrome. No package installs or keys are needed.
 
 ```powershell
-$artifact = 'D:/Project/signallake-20261231/data/artifacts/demo.json'
+$artifact = '../data/artifacts/demo.json'
 python -B -X utf8 browser_smoke.py $artifact
 ```
 

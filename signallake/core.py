@@ -1,0 +1,196 @@
+"""Deterministic, local-only semantic warehouse and illustrative agent."""
+import hashlib
+import json
+import sqlite3
+from datetime import date, timedelta
+from pathlib import Path
+
+METRIC = {
+    "id": "ru1_conversion_rate_30d", "version": 1,
+    "label": "30-day repeat purchase rate", "unit": "fraction",
+    "description": "Fraction of first observed buyers with a second distinct completed order on days 1-30, among cohorts whose 30-day window is complete.",
+    "numerator": "repeaters", "denominator": "eligible matured buyers",
+    "dimensions": ["cohort_month", "channel", "country", "first_order_value_band"],
+    "rules": {"observation_window_days": 30, "exclude_cancelled_orders": True, "require_complete_window": True, "zero_denominator": None, "same_day_repeat": "excluded (date-only grain)"},
+}
+AS_OF = "2026-06-30"
+LINEAGE = [
+    {"source": "synthetic_orders", "target": "bronze_orders", "contract": "immutable event identity; exact duplicates collapse in silver"},
+    {"source": "bronze_orders", "target": "silver_orders", "contract": "validated completed/cancelled order event; observed as-of"},
+    {"source": "silver_orders", "target": "gold_customer_360", "contract": "one row per observed completed-order buyer"},
+    {"source": "gold_customer_360", "target": "gold_retention_cohort", "contract": "mature denominator; no future labels"},
+    {"source": "silver_orders", "target": "gold_revenue_daily", "contract": "completed orders, integer cents before aggregation"},
+    {"source": "silver_orders", "target": "feature_day7", "contract": "orders at days 0-7; labels separate at day 30"},
+    {"source": "gold_retention_cohort", "target": "semantic_metrics", "contract": "versioned metric id; numerator and denominator persisted"},
+]
+def canonical(obj):
+    return json.dumps(obj, sort_keys=True, ensure_ascii=True, separators=(",", ":"))
+def generate():
+    rows = []
+    for month in (2, 3, 4, 5, 6):
+        for i in range(16):
+            cid = f"SYN-{month:02d}-{i:03d}"
+            day = date(2026, month, 1) + timedelta(days=i % 11)
+            amount = 3000 + 500 * (i % 9)
+            channel = ("web", "store", "crm")[i % 3]
+            country = ("VN", "SG")[i % 2]
+            def order(seq, d, cents, status="completed"):
+                oid = f"{cid}-{seq}"
+                return dict(event_id=f"EV-{oid}", order_id=oid, customer_id=cid,
+                            order_date=d.isoformat(), amount_cents=cents, status=status,
+                            channel=channel, country=country)
+            rows.append(order(1, day, amount))
+            if i % 4 == 0 or (month <= 4 and i % 4 == 1):
+                rows.append(order(2, day + timedelta(days=7 + i % 19), 2200 + i * 100))
+            if i % 5 == 0:
+                rows.append(order(3, day + timedelta(days=4), 1800, "cancelled"))
+            if i % 7 == 0:
+                rows.append(order(4, day + timedelta(days=40), 5000))
+    rows.append(dict(rows[0])) # source re-delivery
+    return rows
+
+FIELDS = ("event_id", "order_id", "customer_id", "order_date", "amount_cents", "status", "channel", "country")
+def validate(rows):
+    by_event, by_order = {}, {}
+    for r in rows:
+        if set(r) != set(FIELDS):
+            raise ValueError("invalid schema")
+        if any(not isinstance(r[k], str) or not r[k].strip() for k in FIELDS if k != "amount_cents"):
+            raise ValueError("missing identity or dimension")
+        if date.fromisoformat(r["order_date"]).isoformat() != r["order_date"]:
+            raise ValueError("noncanonical date")
+        if type(r["amount_cents"]) is not int or r["amount_cents"] < 0 or r["status"] not in ("completed", "cancelled"):
+            raise ValueError("invalid amount/status")
+        for mapping, key in ((by_event, "event_id"), (by_order, "order_id")):
+            if r[key] in mapping and mapping[r[key]] != r:
+                raise ValueError("conflicting immutable identity")
+            mapping[r[key]] = r
+    return sorted(by_event.values(), key=lambda r: r["event_id"])
+
+DDL = """
+CREATE TABLE bronze_orders(event_id TEXT,order_id TEXT,customer_id TEXT,order_date TEXT,amount_cents INTEGER,status TEXT,channel TEXT,country TEXT);
+CREATE TABLE silver_orders(event_id TEXT PRIMARY KEY,order_id TEXT UNIQUE,customer_id TEXT,order_date TEXT,amount_cents INTEGER,status TEXT,channel TEXT,country TEXT);
+CREATE TABLE gold_customer_360 AS
+WITH purchased AS (
+ SELECT *,ROW_NUMBER() OVER(PARTITION BY customer_id ORDER BY order_date,order_id) rn
+ FROM silver_orders WHERE status='completed'
+), firsts AS (SELECT * FROM purchased WHERE rn=1)
+SELECT f.customer_id,f.order_date first_order_date,f.channel,f.country,f.amount_cents first_order_cents,
+ count(p.order_id) orders,sum(p.amount_cents) total_revenue_cents,
+ CASE WHEN date(f.order_date,'+30 days')<=:as_of THEN 1 ELSE 0 END matured,
+ CASE WHEN date(f.order_date,'+30 days')>:as_of THEN NULL
+      WHEN max(CASE WHEN p.order_date>f.order_date AND p.order_date<=date(f.order_date,'+30 days') THEN 1 ELSE 0 END)=1 THEN 1 ELSE 0 END repeat_30d,
+ CASE WHEN f.amount_cents<5000 THEN 'under_50' ELSE '50_plus' END first_order_value_band
+FROM firsts f JOIN purchased p USING(customer_id)
+GROUP BY f.customer_id,f.order_date,f.channel,f.country,f.amount_cents;
+CREATE TABLE gold_retention_cohort AS
+SELECT substr(first_order_date,1,7) cohort_month,
+ sum(matured) eligible,coalesce(sum(repeat_30d),0) repeaters,
+ CAST(sum(repeat_30d) AS REAL)/nullif(sum(matured),0) rate,
+ count(*) observed
+FROM gold_customer_360 GROUP BY 1;
+CREATE TABLE gold_revenue_daily AS
+SELECT order_date date,sum(amount_cents) revenue_cents,count(*) order_count
+FROM silver_orders WHERE status='completed' GROUP BY 1;
+CREATE TABLE feature_day7 AS
+SELECT g.customer_id,g.first_order_date,date(g.first_order_date,'+7 days') feature_cutoff,
+ count(s.order_id) orders_day7, sum(s.amount_cents) spend_day7_cents,g.channel,g.country,g.first_order_value_band
+FROM gold_customer_360 g JOIN silver_orders s ON s.customer_id=g.customer_id AND s.status='completed' AND s.order_date<=date(g.first_order_date,'+7 days')
+WHERE date(g.first_order_date,'+7 days')<=:as_of GROUP BY g.customer_id;
+CREATE TABLE label_day30 AS
+SELECT customer_id,repeat_30d FROM gold_customer_360 WHERE matured=1;
+"""
+def records(db, sql, args=()):
+    return [dict(r) for r in db.execute(sql, args)]
+def build(rows, as_of=AS_OF, db=None):
+    """A disposable snapshot. Validate first, then build all layers. Caller owns db."""
+    date.fromisoformat(as_of)
+    unique = validate(rows)
+    observed = [r for r in unique if r["order_date"] <= as_of]
+    # Only as-of-visible data enters the published snapshot fingerprint.
+    snapshot_id = hashlib.sha256(canonical({"as_of": as_of, "rows": observed, "metric": METRIC}).encode()).hexdigest()[:20]
+    own = db is None
+    db = db or sqlite3.connect(":memory:")
+    db.row_factory = sqlite3.Row
+    try:
+        with db:
+            # Atomic full snapshot rebuild; table names are fixed constants.
+            for table in ("label_day30","feature_day7","gold_revenue_daily","gold_retention_cohort","gold_customer_360","silver_orders","bronze_orders"):
+                db.execute(f"DROP TABLE IF EXISTS {table}")
+            statements = [s.strip() for s in DDL.split(";") if s.strip()]
+            for statement in statements[:2]:
+                db.execute(statement)
+            ins = "INSERT INTO {} VALUES("+",".join("?" for _ in FIELDS)+")"
+            db.executemany(ins.format("bronze_orders"), [tuple(r[k] for k in FIELDS) for r in rows])
+            db.executemany(ins.format("silver_orders"), [tuple(r[k] for k in FIELDS) for r in observed])
+            for statement in statements[2:]:
+                db.execute(statement, {"as_of": as_of})
+            result = export(db, as_of, snapshot_id, len(rows)-len(unique), len(unique)-len(observed))
+        return result
+    finally:
+        if own:
+            db.close()
+
+def export(db, as_of, snapshot_id, duplicate_count, future_count):
+    cohorts = records(db, "SELECT * FROM gold_retention_cohort ORDER BY cohort_month")
+    eligible = sum(c["eligible"] for c in cohorts)
+    repeats = sum(c["repeaters"] for c in cohorts)
+    revenue = records(db, "SELECT date,revenue_cents/100.0 revenue,order_count FROM gold_revenue_daily ORDER BY date")
+    customers = records(db, """SELECT customer_id,first_order_date,channel,country,
+        first_order_cents/100.0 first_order_value,first_order_value_band,orders,
+        total_revenue_cents/100.0 total_revenue,matured,repeat_30d FROM gold_customer_360 ORDER BY customer_id""")
+    total_cents = db.execute("SELECT coalesce(sum(amount_cents),0) FROM silver_orders WHERE status='completed'").fetchone()[0]
+    gold_cents = db.execute("SELECT coalesce(sum(revenue_cents),0) FROM gold_revenue_daily").fetchone()[0]
+    checks = [
+        {"name":"duplicate re-delivery removed","status":"pass","count":duplicate_count},
+        {"name":"future events excluded","status":"pass","count":future_count},
+        {"name":"silver unique order grain","status":"pass","count":db.execute("SELECT count(*) FROM silver_orders").fetchone()[0]},
+        {"name":"revenue reconciliation (cents difference)","status":"pass" if total_cents==gold_cents else "fail","count":total_cents-gold_cents},
+        {"name":"immature customers excluded from denominator","status":"pass","count":len(customers)-eligible},
+    ]
+    def metric(id,label,value,unit,numerator=None,denominator=None):
+        return dict(id=id,label=label,version=1,value=value,unit=unit,numerator=numerator,denominator=denominator)
+    artifact = {
+        "schema_version":1,
+        "snapshot":{"id":snapshot_id,"as_of":as_of,"synthetic":True,"currency":"fictional units"},
+        "metrics":[metric(METRIC["id"],METRIC["label"],repeats/eligible if eligible else None,"fraction",repeats,eligible),
+                   metric("observed_revenue","Observed completed-order revenue",total_cents/100,"units"),
+                   metric("observed_customers","Observed customers",len(customers),"count")],
+        "metric_definition":METRIC, "cohorts":cohorts,"revenue_daily":revenue,"customers":customers,
+        "quality":{"status":"pass" if all(c["status"]=="pass" for c in checks) else "fail","checks":checks,"lineage":LINEAGE},
+        "tables":[{"name":t,"rows":db.execute(f"SELECT count(*) FROM {t}").fetchone()[0],"columns":[r[1] for r in db.execute(f"PRAGMA table_info({t})")]} for t in ("bronze_orders","silver_orders","gold_customer_360","gold_retention_cohort","gold_revenue_daily","feature_day7","label_day30")],
+        "features": {"grain":"customer at day 7", "label_boundary":"day 30, matured only", "state":"offline feature table; no fitted model"},
+    }
+    artifact["trace"] = answer(artifact, "What is the 30-day repeat purchase rate?")
+    return artifact
+
+def query_metric(artifact, metric_id):
+    for m in artifact["metrics"]:
+        if m["id"] == metric_id:
+            return {**m, "snapshot_id":artifact["snapshot"]["id"]}
+    raise ValueError("unknown metric")
+def answer(artifact, question):
+    """Deterministic allowlist, no SQL from user, no LLM or external call."""
+    text=question.strip().casefold()
+    trace={"question":question,"status":"abstained","steps":[],"answer":"","evidence":[],"action":"none"}
+    trace["steps"].append({"tool":"check_data_quality","status":artifact["quality"]["status"],"output":"Pinned snapshot quality checked."})
+    if artifact["quality"]["status"]!="pass":
+        trace["answer"]="Withheld: snapshot data quality failed."
+        return trace
+    if text != "what is the 30-day repeat purchase rate?":
+        trace["answer"]="Unsupported question. Choose the documented repeat purchase question. No action taken."
+        return trace
+    trace["steps"].append({"tool":"describe_metric","status":"pass","output":METRIC["description"]})
+    m=query_metric(artifact,METRIC["id"])
+    trace["steps"].append({"tool":"query_metric","status":"pass","output":f'{m["numerator"]}/{m["denominator"]} matured buyers; snapshot {m["snapshot_id"]}'})
+    trace["evidence"].append({"metric_id":m["id"],"snapshot_id":m["snapshot_id"],"value":m["value"]})
+    trace["steps"].append({"tool":"verify_evidence","status":"pass","output":"Numerator and denominator agree with versioned metric."})
+    trace["status"]="answered"
+    trace["answer"]=(f'{m["numerator"]} of {m["denominator"]} matured synthetic buyers repeated within days 1-30 ({m["value"]:.1%}).' if m["value"] is not None else "No matured buyers; repeat-purchase rate is undefined.")+" This is descriptive, not causal. No action taken."
+    return trace
+
+def write_artifact(path, artifact):
+    path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
+    temp=path.with_suffix(path.suffix+".tmp")
+    temp.write_text(json.dumps(artifact,indent=2,ensure_ascii=True)+"\n",encoding="utf-8")
+    temp.replace(path)

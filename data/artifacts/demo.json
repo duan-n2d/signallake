@@ -1,0 +1,1691 @@
+{
+  "schema_version": 1,
+  "snapshot": {
+    "id": "c35f3c161710d231989d",
+    "as_of": "2026-06-30",
+    "synthetic": true,
+    "currency": "fictional units"
+  },
+  "metrics": [
+    {
+      "id": "ru1_conversion_rate_30d",
+      "label": "30-day repeat purchase rate",
+      "version": 1,
+      "value": 0.4375,
+      "unit": "fraction",
+      "numerator": 28,
+      "denominator": 64
+    },
+    {
+      "id": "observed_revenue",
+      "label": "Observed completed-order revenue",
+      "version": 1,
+      "value": 5333.0,
+      "unit": "units",
+      "numerator": null,
+      "denominator": null
+    },
+    {
+      "id": "observed_customers",
+      "label": "Observed customers",
+      "version": 1,
+      "value": 80,
+      "unit": "count",
+      "numerator": null,
+      "denominator": null
+    }
+  ],
+  "metric_definition": {
+    "id": "ru1_conversion_rate_30d",
+    "version": 1,
+    "label": "30-day repeat purchase rate",
+    "unit": "fraction",
+    "description": "Fraction of first observed buyers with a second distinct completed order on days 1-30, among cohorts whose 30-day window is complete.",
+    "numerator": "repeaters",
+    "denominator": "eligible matured buyers",
+    "dimensions": [
+      "cohort_month",
+      "channel",
+      "country",
+      "first_order_value_band"
+    ],
+    "rules": {
+      "observation_window_days": 30,
+      "exclude_cancelled_orders": true,
+      "require_complete_window": true,
+      "zero_denominator": null,
+      "same_day_repeat": "excluded (date-only grain)"
+    }
+  },
+  "cohorts": [
+    {
+      "cohort_month": "2026-02",
+      "eligible": 16,
+      "repeaters": 8,
+      "rate": 0.5,
+      "observed": 16
+    },
+    {
+      "cohort_month": "2026-03",
+      "eligible": 16,
+      "repeaters": 8,
+      "rate": 0.5,
+      "observed": 16
+    },
+    {
+      "cohort_month": "2026-04",
+      "eligible": 16,
+      "repeaters": 8,
+      "rate": 0.5,
+      "observed": 16
+    },
+    {
+      "cohort_month": "2026-05",
+      "eligible": 16,
+      "repeaters": 4,
+      "rate": 0.25,
+      "observed": 16
+    },
+    {
+      "cohort_month": "2026-06",
+      "eligible": 0,
+      "repeaters": 0,
+      "rate": null,
+      "observed": 16
+    }
+  ],
+  "revenue_daily": [
+    {
+      "date": "2026-02-01",
+      "revenue": 70.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-02-02",
+      "revenue": 80.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-02-03",
+      "revenue": 90.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-02-04",
+      "revenue": 100.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-02-05",
+      "revenue": 110.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-02-06",
+      "revenue": 55.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-02-07",
+      "revenue": 60.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-02-08",
+      "revenue": 87.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-02-09",
+      "revenue": 70.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-02-10",
+      "revenue": 53.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-02-11",
+      "revenue": 35.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-02-16",
+      "revenue": 26.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-02-18",
+      "revenue": 27.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-02-21",
+      "revenue": 34.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-02-23",
+      "revenue": 35.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-02-24",
+      "revenue": 30.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-02-26",
+      "revenue": 31.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-03-01",
+      "revenue": 70.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-03-02",
+      "revenue": 80.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-03-03",
+      "revenue": 90.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-03-04",
+      "revenue": 100.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-03-05",
+      "revenue": 110.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-03-06",
+      "revenue": 55.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-03-07",
+      "revenue": 60.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-03-08",
+      "revenue": 87.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-03-09",
+      "revenue": 70.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-03-10",
+      "revenue": 53.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-03-11",
+      "revenue": 35.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-03-13",
+      "revenue": 50.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-03-16",
+      "revenue": 76.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-03-18",
+      "revenue": 27.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-03-20",
+      "revenue": 50.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-03-21",
+      "revenue": 34.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-03-23",
+      "revenue": 35.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-03-24",
+      "revenue": 30.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-03-26",
+      "revenue": 31.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-01",
+      "revenue": 70.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-04-02",
+      "revenue": 80.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-04-03",
+      "revenue": 90.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-04-04",
+      "revenue": 100.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-04-05",
+      "revenue": 110.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-04-06",
+      "revenue": 55.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-07",
+      "revenue": 60.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-08",
+      "revenue": 87.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-04-09",
+      "revenue": 70.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-10",
+      "revenue": 103.0,
+      "order_count": 3
+    },
+    {
+      "date": "2026-04-11",
+      "revenue": 35.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-13",
+      "revenue": 50.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-16",
+      "revenue": 26.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-17",
+      "revenue": 50.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-18",
+      "revenue": 27.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-21",
+      "revenue": 34.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-23",
+      "revenue": 35.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-24",
+      "revenue": 30.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-04-26",
+      "revenue": 31.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-05-01",
+      "revenue": 70.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-05-02",
+      "revenue": 80.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-05-03",
+      "revenue": 90.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-05-04",
+      "revenue": 100.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-05-05",
+      "revenue": 110.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-05-06",
+      "revenue": 55.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-05-07",
+      "revenue": 60.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-05-08",
+      "revenue": 87.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-05-09",
+      "revenue": 70.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-05-10",
+      "revenue": 30.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-05-11",
+      "revenue": 85.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-05-14",
+      "revenue": 50.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-05-16",
+      "revenue": 26.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-05-18",
+      "revenue": 50.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-05-21",
+      "revenue": 34.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-05-24",
+      "revenue": 30.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-06-01",
+      "revenue": 70.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-06-02",
+      "revenue": 80.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-06-03",
+      "revenue": 90.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-06-04",
+      "revenue": 100.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-06-05",
+      "revenue": 110.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-06-06",
+      "revenue": 55.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-06-07",
+      "revenue": 60.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-06-08",
+      "revenue": 87.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-06-09",
+      "revenue": 70.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-06-10",
+      "revenue": 80.0,
+      "order_count": 2
+    },
+    {
+      "date": "2026-06-11",
+      "revenue": 35.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-06-13",
+      "revenue": 50.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-06-16",
+      "revenue": 26.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-06-17",
+      "revenue": 50.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-06-21",
+      "revenue": 34.0,
+      "order_count": 1
+    },
+    {
+      "date": "2026-06-24",
+      "revenue": 30.0,
+      "order_count": 1
+    }
+  ],
+  "customers": [
+    {
+      "customer_id": "SYN-02-000",
+      "first_order_date": "2026-02-01",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 30.0,
+      "first_order_value_band": "under_50",
+      "orders": 3,
+      "total_revenue": 102.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-02-001",
+      "first_order_date": "2026-02-02",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 35.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 58.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-02-002",
+      "first_order_date": "2026-02-03",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 40.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 40.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-02-003",
+      "first_order_date": "2026-02-04",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 45.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 45.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-02-004",
+      "first_order_date": "2026-02-05",
+      "channel": "store",
+      "country": "VN",
+      "first_order_value": 50.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 76.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-02-005",
+      "first_order_date": "2026-02-06",
+      "channel": "crm",
+      "country": "SG",
+      "first_order_value": 55.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 82.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-02-006",
+      "first_order_date": "2026-02-07",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 60.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 60.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-02-007",
+      "first_order_date": "2026-02-08",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 65.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 115.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-02-008",
+      "first_order_date": "2026-02-09",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 70.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 100.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-02-009",
+      "first_order_date": "2026-02-10",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 30.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 61.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-02-010",
+      "first_order_date": "2026-02-11",
+      "channel": "store",
+      "country": "VN",
+      "first_order_value": 35.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 35.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-02-011",
+      "first_order_date": "2026-02-01",
+      "channel": "crm",
+      "country": "SG",
+      "first_order_value": 40.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 40.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-02-012",
+      "first_order_date": "2026-02-02",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 45.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 79.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-02-013",
+      "first_order_date": "2026-02-03",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 50.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 85.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-02-014",
+      "first_order_date": "2026-02-04",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 55.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 105.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-02-015",
+      "first_order_date": "2026-02-05",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 60.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 60.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-03-000",
+      "first_order_date": "2026-03-01",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 30.0,
+      "first_order_value_band": "under_50",
+      "orders": 3,
+      "total_revenue": 102.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-03-001",
+      "first_order_date": "2026-03-02",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 35.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 58.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-03-002",
+      "first_order_date": "2026-03-03",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 40.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 40.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-03-003",
+      "first_order_date": "2026-03-04",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 45.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 45.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-03-004",
+      "first_order_date": "2026-03-05",
+      "channel": "store",
+      "country": "VN",
+      "first_order_value": 50.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 76.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-03-005",
+      "first_order_date": "2026-03-06",
+      "channel": "crm",
+      "country": "SG",
+      "first_order_value": 55.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 82.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-03-006",
+      "first_order_date": "2026-03-07",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 60.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 60.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-03-007",
+      "first_order_date": "2026-03-08",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 65.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 115.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-03-008",
+      "first_order_date": "2026-03-09",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 70.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 100.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-03-009",
+      "first_order_date": "2026-03-10",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 30.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 61.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-03-010",
+      "first_order_date": "2026-03-11",
+      "channel": "store",
+      "country": "VN",
+      "first_order_value": 35.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 35.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-03-011",
+      "first_order_date": "2026-03-01",
+      "channel": "crm",
+      "country": "SG",
+      "first_order_value": 40.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 40.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-03-012",
+      "first_order_date": "2026-03-02",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 45.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 79.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-03-013",
+      "first_order_date": "2026-03-03",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 50.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 85.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-03-014",
+      "first_order_date": "2026-03-04",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 55.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 105.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-03-015",
+      "first_order_date": "2026-03-05",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 60.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 60.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-04-000",
+      "first_order_date": "2026-04-01",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 30.0,
+      "first_order_value_band": "under_50",
+      "orders": 3,
+      "total_revenue": 102.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-04-001",
+      "first_order_date": "2026-04-02",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 35.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 58.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-04-002",
+      "first_order_date": "2026-04-03",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 40.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 40.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-04-003",
+      "first_order_date": "2026-04-04",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 45.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 45.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-04-004",
+      "first_order_date": "2026-04-05",
+      "channel": "store",
+      "country": "VN",
+      "first_order_value": 50.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 76.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-04-005",
+      "first_order_date": "2026-04-06",
+      "channel": "crm",
+      "country": "SG",
+      "first_order_value": 55.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 82.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-04-006",
+      "first_order_date": "2026-04-07",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 60.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 60.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-04-007",
+      "first_order_date": "2026-04-08",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 65.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 115.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-04-008",
+      "first_order_date": "2026-04-09",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 70.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 100.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-04-009",
+      "first_order_date": "2026-04-10",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 30.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 61.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-04-010",
+      "first_order_date": "2026-04-11",
+      "channel": "store",
+      "country": "VN",
+      "first_order_value": 35.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 35.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-04-011",
+      "first_order_date": "2026-04-01",
+      "channel": "crm",
+      "country": "SG",
+      "first_order_value": 40.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 40.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-04-012",
+      "first_order_date": "2026-04-02",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 45.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 79.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-04-013",
+      "first_order_date": "2026-04-03",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 50.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 85.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-04-014",
+      "first_order_date": "2026-04-04",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 55.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 105.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-04-015",
+      "first_order_date": "2026-04-05",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 60.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 60.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-000",
+      "first_order_date": "2026-05-01",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 30.0,
+      "first_order_value_band": "under_50",
+      "orders": 3,
+      "total_revenue": 102.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-05-001",
+      "first_order_date": "2026-05-02",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 35.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 35.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-002",
+      "first_order_date": "2026-05-03",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 40.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 40.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-003",
+      "first_order_date": "2026-05-04",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 45.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 45.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-004",
+      "first_order_date": "2026-05-05",
+      "channel": "store",
+      "country": "VN",
+      "first_order_value": 50.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 76.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-05-005",
+      "first_order_date": "2026-05-06",
+      "channel": "crm",
+      "country": "SG",
+      "first_order_value": 55.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 55.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-006",
+      "first_order_date": "2026-05-07",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 60.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 60.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-007",
+      "first_order_date": "2026-05-08",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 65.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 115.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-008",
+      "first_order_date": "2026-05-09",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 70.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 100.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-05-009",
+      "first_order_date": "2026-05-10",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 30.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 30.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-010",
+      "first_order_date": "2026-05-11",
+      "channel": "store",
+      "country": "VN",
+      "first_order_value": 35.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 35.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-011",
+      "first_order_date": "2026-05-01",
+      "channel": "crm",
+      "country": "SG",
+      "first_order_value": 40.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 40.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-012",
+      "first_order_date": "2026-05-02",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 45.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 79.0,
+      "matured": 1,
+      "repeat_30d": 1
+    },
+    {
+      "customer_id": "SYN-05-013",
+      "first_order_date": "2026-05-03",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 50.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 50.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-014",
+      "first_order_date": "2026-05-04",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 55.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 105.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-05-015",
+      "first_order_date": "2026-05-05",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 60.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 60.0,
+      "matured": 1,
+      "repeat_30d": 0
+    },
+    {
+      "customer_id": "SYN-06-000",
+      "first_order_date": "2026-06-01",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 30.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 52.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-001",
+      "first_order_date": "2026-06-02",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 35.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 35.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-002",
+      "first_order_date": "2026-06-03",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 40.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 40.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-003",
+      "first_order_date": "2026-06-04",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 45.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 45.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-004",
+      "first_order_date": "2026-06-05",
+      "channel": "store",
+      "country": "VN",
+      "first_order_value": 50.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 76.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-005",
+      "first_order_date": "2026-06-06",
+      "channel": "crm",
+      "country": "SG",
+      "first_order_value": 55.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 55.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-006",
+      "first_order_date": "2026-06-07",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 60.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 60.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-007",
+      "first_order_date": "2026-06-08",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 65.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 65.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-008",
+      "first_order_date": "2026-06-09",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 70.0,
+      "first_order_value_band": "50_plus",
+      "orders": 2,
+      "total_revenue": 100.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-009",
+      "first_order_date": "2026-06-10",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 30.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 30.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-010",
+      "first_order_date": "2026-06-11",
+      "channel": "store",
+      "country": "VN",
+      "first_order_value": 35.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 35.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-011",
+      "first_order_date": "2026-06-01",
+      "channel": "crm",
+      "country": "SG",
+      "first_order_value": 40.0,
+      "first_order_value_band": "under_50",
+      "orders": 1,
+      "total_revenue": 40.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-012",
+      "first_order_date": "2026-06-02",
+      "channel": "web",
+      "country": "VN",
+      "first_order_value": 45.0,
+      "first_order_value_band": "under_50",
+      "orders": 2,
+      "total_revenue": 79.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-013",
+      "first_order_date": "2026-06-03",
+      "channel": "store",
+      "country": "SG",
+      "first_order_value": 50.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 50.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-014",
+      "first_order_date": "2026-06-04",
+      "channel": "crm",
+      "country": "VN",
+      "first_order_value": 55.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 55.0,
+      "matured": 0,
+      "repeat_30d": null
+    },
+    {
+      "customer_id": "SYN-06-015",
+      "first_order_date": "2026-06-05",
+      "channel": "web",
+      "country": "SG",
+      "first_order_value": 60.0,
+      "first_order_value_band": "50_plus",
+      "orders": 1,
+      "total_revenue": 60.0,
+      "matured": 0,
+      "repeat_30d": null
+    }
+  ],
+  "quality": {
+    "status": "pass",
+    "checks": [
+      {
+        "name": "duplicate re-delivery removed",
+        "status": "pass",
+        "count": 1
+      },
+      {
+        "name": "future events excluded",
+        "status": "pass",
+        "count": 3
+      },
+      {
+        "name": "silver unique order grain",
+        "status": "pass",
+        "count": 144
+      },
+      {
+        "name": "revenue reconciliation (cents difference)",
+        "status": "pass",
+        "count": 0
+      },
+      {
+        "name": "immature customers excluded from denominator",
+        "status": "pass",
+        "count": 16
+      }
+    ],
+    "lineage": [
+      {
+        "source": "synthetic_orders",
+        "target": "bronze_orders",
+        "contract": "immutable event identity; exact duplicates collapse in silver"
+      },
+      {
+        "source": "bronze_orders",
+        "target": "silver_orders",
+        "contract": "validated completed/cancelled order event; observed as-of"
+      },
+      {
+        "source": "silver_orders",
+        "target": "gold_customer_360",
+        "contract": "one row per observed completed-order buyer"
+      },
+      {
+        "source": "gold_customer_360",
+        "target": "gold_retention_cohort",
+        "contract": "mature denominator; no future labels"
+      },
+      {
+        "source": "silver_orders",
+        "target": "gold_revenue_daily",
+        "contract": "completed orders, integer cents before aggregation"
+      },
+      {
+        "source": "silver_orders",
+        "target": "feature_day7",
+        "contract": "orders at days 0-7; labels separate at day 30"
+      },
+      {
+        "source": "gold_retention_cohort",
+        "target": "semantic_metrics",
+        "contract": "versioned metric id; numerator and denominator persisted"
+      }
+    ]
+  },
+  "tables": [
+    {
+      "name": "bronze_orders",
+      "rows": 148,
+      "columns": [
+        "event_id",
+        "order_id",
+        "customer_id",
+        "order_date",
+        "amount_cents",
+        "status",
+        "channel",
+        "country"
+      ]
+    },
+    {
+      "name": "silver_orders",
+      "rows": 144,
+      "columns": [
+        "event_id",
+        "order_id",
+        "customer_id",
+        "order_date",
+        "amount_cents",
+        "status",
+        "channel",
+        "country"
+      ]
+    },
+    {
+      "name": "gold_customer_360",
+      "rows": 80,
+      "columns": [
+        "customer_id",
+        "first_order_date",
+        "channel",
+        "country",
+        "first_order_cents",
+        "orders",
+        "total_revenue_cents",
+        "matured",
+        "repeat_30d",
+        "first_order_value_band"
+      ]
+    },
+    {
+      "name": "gold_retention_cohort",
+      "rows": 5,
+      "columns": [
+        "cohort_month",
+        "eligible",
+        "repeaters",
+        "rate",
+        "observed"
+      ]
+    },
+    {
+      "name": "gold_revenue_daily",
+      "rows": 87,
+      "columns": [
+        "date",
+        "revenue_cents",
+        "order_count"
+      ]
+    },
+    {
+      "name": "feature_day7",
+      "rows": 80,
+      "columns": [
+        "customer_id",
+        "first_order_date",
+        "feature_cutoff",
+        "orders_day7",
+        "spend_day7_cents",
+        "channel",
+        "country",
+        "first_order_value_band"
+      ]
+    },
+    {
+      "name": "label_day30",
+      "rows": 64,
+      "columns": [
+        "customer_id",
+        "repeat_30d"
+      ]
+    }
+  ],
+  "features": {
+    "grain": "customer at day 7",
+    "label_boundary": "day 30, matured only",
+    "state": "offline feature table; no fitted model"
+  },
+  "trace": {
+    "question": "What is the 30-day repeat purchase rate?",
+    "status": "answered",
+    "steps": [
+      {
+        "tool": "check_data_quality",
+        "status": "pass",
+        "output": "Pinned snapshot quality checked."
+      },
+      {
+        "tool": "describe_metric",
+        "status": "pass",
+        "output": "Fraction of first observed buyers with a second distinct completed order on days 1-30, among cohorts whose 30-day window is complete."
+      },
+      {
+        "tool": "query_metric",
+        "status": "pass",
+        "output": "28/64 matured buyers; snapshot c35f3c161710d231989d"
+      },
+      {
+        "tool": "verify_evidence",
+        "status": "pass",
+        "output": "Numerator and denominator agree with versioned metric."
+      }
+    ],
+    "answer": "28 of 64 matured synthetic buyers repeated within days 1-30 (43.8%). This is descriptive, not causal. No action taken.",
+    "evidence": [
+      {
+        "metric_id": "ru1_conversion_rate_30d",
+        "snapshot_id": "c35f3c161710d231989d",
+        "value": 0.4375
+      }
+    ],
+    "action": "none"
+  }
+}

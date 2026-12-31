@@ -45,17 +45,17 @@ function generate() {
     ['H06', '05-05 14:02', 'L05', 'E01', 'West', 'PM']
   ]) event('assignments', when, { id, lead, employee, team, shift });
 
-  for (const [id, when, lead, channel, status, vnd, employee = null] of [
+  for (const [id, when, lead, channel, status, vnd, employee = null, assignment = null] of [
     ['T01', '05-04 09:02', 'L01', 'ZNS', 'sent', 2000],
-    ['T02', '05-04 09:25', 'L01', 'call', 'no answer', 10000, 'E02'],
-    ['T03', '05-05 09:40', 'L02', 'call', 'connected', 8000, 'E01'],
-    ['T04', '05-04 09:14', 'L03', 'call', 'busy', 20000, 'E02'],
+    ['T02', '05-04 09:25', 'L01', 'call', 'no answer', 10000, 'E02', 'H02'],
+    ['T03', '05-05 09:40', 'L02', 'call', 'connected', 8000, 'E01', 'H03'],
+    ['T04', '05-04 09:14', 'L03', 'call', 'busy', 20000, 'E02', 'H04'],
     ['T05', '05-04 09:18', 'L03', 'ZBS', 'sent', 5000],
-    ['T06', '05-04 09:42', 'L03', 'call', 'connected', 20000, 'E02'],
+    ['T06', '05-04 09:42', 'L03', 'call', 'connected', 20000, 'E02', 'H04'],
     ['T07', '05-05 13:06', 'L04', 'ZNS', 'sent', 5000],
-    ['T08', '05-05 13:17', 'L04', 'call', 'connected', 30000, 'E03'],
+    ['T08', '05-05 13:17', 'L04', 'call', 'connected', 30000, 'E03', 'H05'],
     ['T09', '05-05 14:04', 'L05', 'ZBS', 'sent', 10000]
-  ]) event('touches', when, { id, lead, channel, status, vnd, employee });
+  ]) event('touches', when, { id, lead, channel, status, vnd, employee, assignment });
   rows.touches.push({ ...rows.touches[1] }); // Exact redelivery.
   event('responses', '05-04 09:03', { id: 'R01', touch: 'T01', status: 'delivered' });
   event('responses', '05-04 09:19', { id: 'R02', touch: 'T05', status: 'delivered' });

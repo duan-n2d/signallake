@@ -2,6 +2,7 @@
 
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const { generate } = require('../operations/fixture.cjs');
 const { build } = require('../operations/build.cjs');
 const { query } = require('./operations.js');
@@ -188,7 +189,7 @@ test('EN/VI comparisons identify denominators and clarify unknown or mixed scope
   const r = build();
   for (const [en, vi, values, ids] of [
     ['Ad CPL', 'Chi phí quảng cáo mỗi lead?', [60000, 20000], [['L01', 'L02'], ['L03', 'L04', 'L05', 'L06']]],
-    ['Combined cost per repeat', 'Tong chi phi moi khach mua lai', [140000, 170000], [['L01'], ['L03']]],
+    ['Combined cost per repeat', 'Tổng chi phí mỗi khách mua lại', [140000, 170000], [['L01'], ['L03']]],
     ['30-day repeat rate', 'Tỷ lệ mua lại 30 ngày', [0.5, 1], [['L01', 'L02'], ['L03']]]
   ]) {
     const answer = query(r, en);
@@ -211,4 +212,81 @@ test('EN/VI comparisons identify denominators and clarify unknown or mixed scope
     assert.equal(result.action, 'none');
     assert.deepEqual(result.rows, []);
   }
+});
+
+function cli(text) {
+  return JSON.parse(execFileSync(process.execPath, [require.resolve('../operations/build.cjs'), '--question', text]));
+}
+
+function withheld(answer, status = 'clarify') {
+  assert.equal(answer.status, status);
+  assert.equal(answer.action, 'none');
+  assert.deepEqual(answer.rows, []);
+  for (const key of ['metric', 'lower', 'value', 'campaigns', 'evidence', 'chart']) assert.ok(!(key in answer));
+}
+
+test('Vietnamese questions preserve tone and distinguish mỗi from mời and ambiguous moi', () => {
+  const r = build();
+  const correct = 'Tổng chi phí mỗi khách mua lại';
+  const valid = query(r, correct);
+  assert.equal(valid.metric, 'combinedPerRepeat');
+  assert.deepEqual(query(r, correct.toUpperCase().normalize('NFD') + '?'), valid);
+  assert.deepEqual(cli(correct), valid);
+  for (const text of ['Tổng chi phí mời khách mua lại', 'Tổng chi phí moi khách mua lại',
+    'Tong chi phi moi khach mua lai', 'Chiến dịch nào có tổng chi phí mời khách mua lại thấp hơn?',
+    'Chi phí quảng cáo mời lead']) withheld(query(r, text));
+  withheld(cli('Tổng chi phí mời khách mua lại'));
+});
+
+test('the API and CLI reject the full submission before trimming or matching a valid prefix', () => {
+  const r = build();
+  for (const prefix of ['Ad CPL', 'Chi phí quảng cáo mỗi lead']) {
+    const limit = prefix.padEnd(120);
+    assert.equal(query(r, limit).metric, 'adCpl');
+    for (const suffix of [' ', ' for E01', ' cho E01']) {
+      const text = limit + suffix;
+      const answer = query(r, text);
+      withheld(answer);
+      assert.match(answer.message, /120/);
+      assert.deepEqual(cli(text), answer);
+    }
+  }
+});
+
+test('late H02 withholds the entire report until arrival, then recovers event-time ownership and SLA', () => {
+  const input = generate();
+  const cutoff = '2026-05-04T09:26';
+  const arrival = '2026-05-04T09:30';
+  input.assignments.find(a => a.id === 'H02').known = arrival;
+  const pending = build(input, cutoff);
+  assert.equal(pending.status, 'incomplete_parent');
+  assert.equal(pending.snapshot.as_of, cutoff);
+  assert.deepEqual(Object.keys(pending).sort(), ['message', 'snapshot', 'status']);
+  for (const text of ['Ad CPL', 'First attempt SLA']) withheld(query(pending, text), 'incomplete_parent');
+  const removed = generate();
+  removed.assignments = removed.assignments.filter(a => a.id !== 'H02');
+  assert.deepEqual(build(removed, cutoff), pending); // Cannot inspect the future assignment.
+  const recovered = build(input, arrival);
+  assert.deepEqual(recovered.campaigns.map(c => c.metrics), at('05-04T09:30').campaigns.map(c => c.metrics));
+  const lead = journey(recovered, 'L01');
+  assert.deepEqual(lead.sla, { status: 'missed', minutes: 25, attempt: 'T02' });
+  assert.equal(lead.touches[1].assignment, 'H02');
+  assert.equal(recovered.campaigns[0].workload.find(w => w.employee === 'E02').calls, 1);
+  assert.equal(query(recovered, 'First attempt SLA').status, 'answered');
+});
+
+test('an unavailable assignment never masks malformed calls, visible owner mismatches or conflicts', () => {
+  const input = generate();
+  input.assignments[1].known = '2026-05-04T09:30';
+  const cutoff = '2026-05-04T09:26';
+  for (const changes of [{ status: 'invalid' }, { employee: null }, { assignment: null }, { assignment: 'H04' }]) {
+    const bad = structuredClone(input);
+    for (const call of bad.touches.filter(t => t.id === 'T02')) Object.assign(call, changes);
+    assert.throws(() => build(bad, cutoff), /Invalid simulation: call T02/);
+  }
+  input.touches.find(t => t.id === 'T02').vnd++;
+  assert.throws(() => build(input, cutoff), /touches conflict/);
+  const wrong = generate();
+  wrong.assignments[1].employee = 'E01';
+  assert.throws(() => build(wrong, cutoff), /Invalid simulation: call T02/);
 });

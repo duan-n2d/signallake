@@ -22,7 +22,7 @@ supply evidence. The generator supplies complete parent rows except explicitly n
 | leads | CRM lead ID | One deduplicated prospect, immutable simulated message consent and nullable primary media ID. |
 | identities | identity ID, unique CRM lead ID | Explicit match between an opaque identity and one CRM lead, effective from at and visible from known. No inferred or many-to-many matches. |
 | assignments | event ID | CRM lead, employee, team and shift at assignment. Each row begins a new ownership interval through the next assignment (exclusive). |
-| touches | event ID | One charged or free outbound attempt per lead and event. Human call with actor and disposition, or simulated ZNS/ZBS send with status. Only simulated opt-ins can receive messages. |
+| touches | event ID | One charged or free outbound attempt per lead and event. Calls name the acting employee, assignment ID and disposition. Simulated ZNS/ZBS sends have null employee and assignment and require opt-in. |
 | responses | event ID | Subsequent simulated status for a message touch ID. Zero additional cost. Retain event time and arrival time. |
 | orders | order ID | One completed or cancelled order, nullable identity, optional voucher and order-level discount. |
 | lines | order ID × line number | SKU, quantity and unit VND. Net order value is sum of line extensions less the voucher once. |
@@ -32,6 +32,12 @@ CRM creation assign a campaign. No inferred match from other forms, touches or p
 Missing primary source stays unattributed. An order links to a lead only if its identity
 match is visible and was effective by the time of purchase. Unlinked completed
 orders contribute to overall order count and value only. Never distribute them across leads.
+
+A visible call can precede its assignment delivery. If its assignment ID is absent at cutoff,
+the report returns `incomplete_parent` with snapshot metadata and a message only. No campaign,
+workload or overall numbers are published. A missing link stays unresolved until the referenced
+assignment appears. Rebuilding then checks the employee and the active assignment at call time.
+Malformed calls, conflicts and visible ownership mismatches remain validation errors.
 
 ## Metrics and evidence
 
@@ -82,6 +88,7 @@ argument for local point-in-time checks.
 node operations/build.cjs
 node operations/build.cjs 2026-05-04T09:15
 node operations/build.cjs 2026-05-07T10:00
+node operations/build.cjs --question "Tổng chi phí mỗi khách mua lại"
 node --test ui/query.test.cjs ui/operations.test.cjs
 python -B -X utf8 ui/browser_smoke.py data/artifacts/demo.json
 ```

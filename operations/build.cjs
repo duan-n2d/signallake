@@ -32,7 +32,7 @@ const schema = {
   leads: ['id media consent', byId],
   identities: ['id lead', byId],
   assignments: ['id lead employee team shift', byId],
-  touches: ['id lead channel status vnd employee', byId],
+  touches: ['id lead channel status vnd employee assignment', byId],
   responses: ['id touch status', byId],
   orders: ['id identity status voucher discount', byId],
   lines: ['order line sku quantity unitVnd', r => [r.order, r.line]]
@@ -153,6 +153,32 @@ function campaignReport(campaign, data, journeys) {
   };
 }
 
+// A call names its parent. Never use a later delivery to guess who owned it at the cutoff.
+// Check every visible event before withholding totals, so broken rows still fail validation.
+function validateTouches(data, leads) {
+  const assignments = index(data.assignments);
+  let complete = true;
+  for (const t of data.touches) {
+    check(money(t.vnd), 'touch cost ' + t.id);
+    if (t.channel === 'call') {
+      check(typeof t.employee === 'string' && /^E\d+$/.test(t.employee) &&
+        typeof t.assignment === 'string' && /^H\d+$/.test(t.assignment) &&
+        ['connected', 'busy', 'no answer'].includes(t.status), 'call ' + t.id);
+      const parent = assignments.get(t.assignment);
+      if (!parent) {
+        complete = false;
+        continue;
+      }
+      const owner = data.assignments.filter(a => a.lead === t.lead && a.at <= t.at).at(-1);
+      check(parent === owner && parent.employee === t.employee, 'call ' + t.id);
+    } else {
+      check(leads.get(t.lead).consent && ['ZNS', 'ZBS'].includes(t.channel) && t.status === 'sent' &&
+        t.employee === null && t.assignment === null, 'simulated message consent or status ' + t.id);
+    }
+  }
+  return complete;
+}
+
 function build(input = generate(), asOf = AS_OF) {
   const data = visible(input, asOf);
   const forms = index(data.media);
@@ -179,6 +205,14 @@ function build(input = generate(), asOf = AS_OF) {
       ['delivered', 'failed', 'read', 'replied'].includes(r.status), 'response ' + r.id);
   }
   const orders = purchases(data);
+  const snapshot = { version: 1, as_of: asOf, zone: 'ICT', currency: 'VND', synthetic: true,
+    action: 'none', windowDays: WINDOW, slaMinutes: SLA };
+  const id = createHash('sha256').update(JSON.stringify({ snapshot, data })).digest('hex').slice(0, 16);
+  snapshot.id = 'ops-' + id;
+  if (!validateTouches(data, leads)) return {
+    snapshot, status: 'incomplete_parent',
+    message: 'A call references an assignment unavailable at this cutoff. Metrics are withheld until it arrives.'
+  };
   const linked = o => identities.get(o.identity)?.at <= o.at;
   const journeys = data.leads.map(lead => {
     const match = matches.get(lead.id) ?? null;
@@ -186,18 +220,8 @@ function build(input = generate(), asOf = AS_OF) {
     const form = forms.get(lead.media);
     const campaign = form?.at <= lead.at && form.identity === identity ? form.campaign : null;
     const assignments = data.assignments.filter(a => a.lead === lead.id);
-    const attempts = data.touches.filter(t => t.lead === lead.id).map(t => {
-      check(money(t.vnd), 'touch cost ' + t.id);
-      if (t.channel === 'call') {
-        const owner = assignments.filter(a => a.at <= t.at).at(-1);
-        check(owner && owner.employee === t.employee && ['connected', 'busy', 'no answer'].includes(t.status),
-          'call ' + t.id);
-        return { ...t, assignment: owner.id, responses: [] };
-      }
-      check(lead.consent && ['ZNS', 'ZBS'].includes(t.channel) && t.status === 'sent' && t.employee === null,
-        'simulated message consent or status ' + t.id);
-      return { ...t, assignment: null, responses: data.responses.filter(r => r.touch === t.id) };
-    });
+    const attempts = data.touches.filter(t => t.lead === lead.id).map(t =>
+      ({ ...t, responses: data.responses.filter(r => r.touch === t.id) }));
     const history = orders.filter(o => o.identity === identity && linked(o));
     return {
       ...lead, identity, match, campaign, assignments, touches: attempts, orders: history,
@@ -206,11 +230,8 @@ function build(input = generate(), asOf = AS_OF) {
   });
   const completed = orders.filter(o => o.status === 'completed');
   const names = new Set([...data.spend, ...data.media].map(r => r.campaign));
-  const snapshot = { version: 1, as_of: asOf, zone: 'ICT', currency: 'VND', synthetic: true,
-    action: 'none', windowDays: WINDOW, slaMinutes: SLA };
-  const id = createHash('sha256').update(JSON.stringify({ snapshot, data })).digest('hex').slice(0, 16);
   return {
-    snapshot: { ...snapshot, id: 'ops-' + id },
+    snapshot,
     campaigns: [...names].sort().map(name => campaignReport(name, data, journeys)),
     unattributed: journeys.filter(l => !l.campaign),
     unlinked: orders.filter(o => !linked(o)),
@@ -218,5 +239,13 @@ function build(input = generate(), asOf = AS_OF) {
   };
 }
 
-if (require.main === module) console.log(JSON.stringify(build(generate(), process.argv[2]), null, 2));
+if (require.main === module) {
+  const { values, positionals } = require('node:util').parseArgs({
+    options: { question: { type: 'string', multiple: true } }, allowPositionals: true
+  });
+  check(positionals.length <= 1 && (values.question?.length ?? 0) <= 1, 'expected one cutoff and one optional question');
+  const report = build(generate(), positionals[0]);
+  const output = values.question ? require('../ui/operations.js').query(report, values.question[0]) : report;
+  console.log(JSON.stringify(output, null, 2));
+}
 module.exports = { build, AS_OF };

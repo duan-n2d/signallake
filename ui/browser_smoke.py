@@ -336,6 +336,35 @@ def check_workbench(page, d):
     expect(guide).to_have_attribute("aria-expanded", "false")
 
 
+def check_assignment_delay(page):
+    # Re-render the same route with point-in-time builds. The exported data stays untouched.
+    reports = json.loads(subprocess.check_output(["node", "-e", """
+        const {generate} = require('./operations/fixture.cjs');
+        const {build} = require('./operations/build.cjs');
+        const rows = generate();
+        rows.assignments.find(a => a.id === 'H02').known = '2026-05-04T09:30';
+        console.log(JSON.stringify(['09:26', '09:30'].map(t => build(rows, '2026-05-04T' + t))));
+    """], cwd=ROOT.parent))
+    replace = """report => {
+        window.SIGNALLAKE_OPERATIONS = report;
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }"""
+    saved = page.evaluate("window.SIGNALLAKE_OPERATIONS")
+    view = page.locator("#view")
+    try:
+        page.evaluate(replace, reports[0])
+        expect(view.get_by_role("status")).to_contain_text("Metrics are withheld")
+        expect(view.locator("textarea, button, progress, table, .results, .ops-answer, .ops-history")).to_have_count(0)
+        expect(view).not_to_contain_text("VND")
+        page.evaluate(replace, reports[1])
+        expect(view.locator(".ops-history")).to_contain_text("25 min · missed")
+        expect(view.locator(".ops-history")).to_contain_text("Arrived 05-04 · 09:30")
+        expect(view.locator(".ops-history .attempt")).to_contain_text("E02 / East / Flex")
+        check_width(page)
+    finally:
+        page.evaluate(replace, saved)
+
+
 def check_operations(page):
     view = page.locator("#view")
     expect(page.locator("#as-of")).to_have_attribute("datetime", "2026-06-30T23:59+07:00")
@@ -354,6 +383,24 @@ def check_operations(page):
     question.press("Enter")
     expect(answer).to_contain_text("140,000 ÷ 1 = 140,000 VND")
     expect(answer).to_contain_text("L03")
+    for text, reason in [
+        ("Tổng chi phí mời khách mua lại", "Choose one question"),
+        ("Tong chi phi moi khach mua lai", "Choose one question"),
+        ("Ad CPL".ljust(120) + " for E01", "120"),
+        ("Chi phí quảng cáo mỗi lead".ljust(120) + " cho E01", "120"),
+    ]:
+        question.fill(text)
+        expect(question).to_have_value(text)
+        expect(answer).to_be_empty()
+        question.press("Enter")
+        expect(answer).to_contain_text(reason)
+        expect(answer).not_to_contain_text("VND")
+        expect(view.locator(".ops-answer strong, progress, table, .ops-funnel, .ops-history, .ops-buttons")).to_have_count(0)
+        expect(view).not_to_contain_text("Reconciliation across campaigns")
+        check_width(page)
+        view.get_by_role("button", name="Ad CPL", exact=True).click()
+        expect(answer).to_contain_text("20,000 VND")
+        expect(view.locator(".ops-bar")).to_have_count(4)
     question.fill("Ad CPL E01")
     expect(answer).to_be_empty()
     question.press("Enter")
@@ -380,6 +427,7 @@ def check_operations(page):
     expect(history).to_contain_text("L06 · Nonbuyer · SLA unassigned")
     expect(view).to_contain_text("Excluded from campaign metrics")
     check_width(page)
+    check_assignment_delay(page)
 
 
 def check_view(page, route, d):

@@ -15,9 +15,11 @@ is available.
 
 Under **Ask about both campaigns**, choose an EN/VI example or enter one supported phrase.
 Examples include `Which campaign has lower ad CPL?`, `Tổng chi phí mỗi khách mua lại`,
-`30-day repeat rate` and `SLA cuộc gọi đầu tiên`. Accents and case are optional.
-Unknown text and requests to split costs by handler prompt clarification. These questions
-are separate from the V2 Ask AI language below.
+`30-day repeat rate` and `SLA cuộc gọi đầu tiên`. Case is optional. Use Vietnamese
+diacritics because `mỗi`, `mời` and `moi` can mean different things. The UI, query API and
+`node operations/build.cjs --question "Ad CPL"` accept up to 120 UTF-16 code units including
+spaces. Longer submissions, ambiguous wording and requests to split costs by handler prompt
+clarification and withhold results. These rules are separate from the V2 Ask AI language below.
 
 ## Supported retail questions
 

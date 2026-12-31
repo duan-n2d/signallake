@@ -10,8 +10,8 @@ const SignalLakeOperations = (() => {
     { id: 'repeatRate', en: '30-day repeat rate', vi: 'Tỷ lệ mua lại 30 ngày' },
     { id: 'sla', en: 'First attempt SLA', vi: 'SLA cuộc gọi đầu tiên' }
   ];
-  const normalize = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '')
-    .replaceAll('đ', 'd').trim().replace(/[?.!]$/, '').replace(/\s+/g, ' ');
+  // Canonical Unicode equivalents are safe. Tone marks distinguish words such as mỗi and mời.
+  const normalize = text => text.normalize('NFC').toLowerCase().trim().replace(/[?.!]$/, '').replace(/\s+/g, ' ');
 
   function lowerCost(campaigns, metric) {
     if (!['adCpl', 'combinedPerRepeat'].includes(metric) || campaigns.length < 2 ||
@@ -22,11 +22,18 @@ const SignalLakeOperations = (() => {
   }
 
   function query(report, text) {
-    const q = text.length <= 120 && questions.find(item =>
-      [item.en, item.vi, ...(item.aliases ?? [])].some(term => normalize(term) === normalize(text)));
     const base = { action: 'none', snapshot_id: report.snapshot.id, as_of: report.snapshot.as_of };
+    if (report.status === 'incomplete_parent') {
+      return { ...base, status: report.status, rows: [], message: report.message };
+    }
+    // Check the entire submission before trimming, collapsing spaces or matching a phrase.
+    if (typeof text !== 'string' || text.length > 120) return { ...base, status: 'clarify', rows: [],
+      message: 'Use at most 120 characters. / Vui lòng nhập tối đa 120 ký tự.' };
+    const phrase = normalize(text);
+    const q = questions.find(item =>
+      [item.en, item.vi, ...(item.aliases ?? [])].some(term => normalize(term) === phrase));
     if (!q) return { ...base, status: 'clarify', rows: [],
-      message: 'Choose one question for both campaigns. / Chọn một câu hỏi cho cả hai chiến dịch.' };
+      message: 'Choose one question for both campaigns. / Chọn một câu hỏi cho cả hai chiến dịch và viết đúng dấu.' };
     const rows = report.campaigns.map(({ campaign, metrics: m, leads }) => {
       if (q.id === 'sla') {
         const assigned = leads.filter(l => l.assignments.length);
@@ -43,6 +50,12 @@ const SignalLakeOperations = (() => {
   }
 
   function render(report, { view, el, icon, note, card, table, fmt }) {
+    if (report.status === 'incomplete_parent') {
+      const notice = note(report.message);
+      notice.setAttribute('role', 'status');
+      view.replaceChildren(card('Incomplete assignment history', notice));
+      return;
+    }
     const { campaigns, snapshot, overall, unlinked, unattributed } = report;
     const time = t => t.slice(5).replace('T', ' · ');
     const owner = a => [a.employee, a.team, a.shift].join(' / ');
@@ -50,16 +63,19 @@ const SignalLakeOperations = (() => {
     const details = (label, ...children) => el('details', 'ops-details', el('summary', '', label), ...children);
 
     function ask() {
-      const input = el('input');
+      // Native maxlength would discard a pasted scope suffix before query() can see it.
+      const input = el('textarea');
+      input.id = 'question';
+      input.rows = 1;
       input.setAttribute('aria-label', 'Operations question');
-      input.maxLength = 120;
       input.placeholder = 'Ad CPL';
       const result = el('div', 'ops-answer');
       result.setAttribute('role', 'status');
       function run(text) {
         input.value = text;
         const answer = query(report, text);
-        if (answer.status === 'clarify') return result.replaceChildren(note(answer.message));
+        showReport(answer.status === 'answered');
+        if (answer.status !== 'answered') return result.replaceChildren(note(answer.message));
         result.replaceChildren(...answer.rows.map(row => {
           const { campaign, attempts, numerator, denominator, value } = row;
           const unit = answer.metric === 'repeatRate' ? 'fraction' : 'VND';
@@ -71,8 +87,17 @@ const SignalLakeOperations = (() => {
         }));
         if (answer.lower) result.prepend(el('strong', '', 'Lower cost / Chi phí thấp hơn · ' + answer.lower));
       }
-      input.oninput = () => result.replaceChildren();
-      const form = el('form', 'controls', input, el('button', '', 'Compare'));
+      input.oninput = () => {
+        result.replaceChildren();
+        showReport(false);
+      };
+      const form = el('form', 'query-form', el('div', '', input), el('button', 'run', 'Compare'));
+      input.onkeydown = e => {
+        if (e.key === 'Enter' && !e.isComposing) {
+          e.preventDefault();
+          form.requestSubmit();
+        }
+      };
       form.onsubmit = e => { e.preventDefault(); run(input.value); };
       const examples = questions.flatMap(q => [q.en, q.vi]).map(text => {
         const button = el('button', 'tool', text);
@@ -210,19 +235,30 @@ const SignalLakeOperations = (() => {
     }
     selectors.forEach((b, i) => b.onclick = () => choose(i));
     choose(0);
+    const charts = el('div', 'grid',
+      comparison('adCpl', 'Ads ÷ distinct CRM leads', m => fmt(m.ads) + ' ÷ ' + m.crm),
+      comparison('combinedPerRepeat', '(Ads + logged outreach) ÷ mature repeat buyers',
+        m => '(' + fmt(m.ads) + ' + ' + fmt(m.outreach) + ') ÷ ' + m.ru1));
+    const prompt = ask();
     const compare = card('Ad CPL vs. cost per observed repeat',
       note('Fictional VND · Lower values in teal. Follow-up varies by lead. These comparisons cannot establish causation.'),
-      el('div', 'grid',
-        comparison('adCpl', 'Ads ÷ distinct CRM leads', m => fmt(m.ads) + ' ÷ ' + m.crm),
-        comparison('combinedPerRepeat', '(Ads + logged outreach) ÷ mature repeat buyers',
-          m => '(' + fmt(m.ads) + ' + ' + fmt(m.outreach) + ') ÷ ' + m.ru1)),
-      ask());
+      prompt);
     const audit = card('Reconciliation across campaigns',
       note(`${overall.crm} CRM leads · ${unattributed.length} without a campaign · ${overall.orders} completed orders · ${fmt(overall.netVnd)} VND net overall`),
       ...unlinked.map(o => note(`${o.id} · ${o.status} · ${fmt(o.netVnd)} VND · No linked lead. Excluded from campaign metrics.`)));
+    const drilldown = [el('div', 'ops-buttons', ...selectors), content, audit];
+    function showReport(show) {
+      if (show) {
+        prompt.before(charts);
+        view.append(...drilldown);
+      } else {
+        charts.remove();
+        for (const node of drilldown) node.remove();
+      }
+    }
     view.append(el('p', 'ops-notice', icon('shield'),
-      'Simulated calls, ZNS/ZBS and consent only. No real provider, address, contact or personal data. No actions.'),
-      compare, el('div', 'ops-buttons', ...selectors), content, audit);
+      'Simulated calls, ZNS/ZBS and consent only. No real provider, address, contact or personal data. No actions.'), compare);
+    showReport(true);
   }
 
   return { query, render };

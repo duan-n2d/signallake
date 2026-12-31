@@ -46,6 +46,91 @@ test('build is deterministic across delivery order and replays at each grain, co
   assert.throws(() => build(extra), /media columns/);
 });
 
+test('T02 redelivery counts once and an array ID cannot become a second charge', () => {
+  const rows = generate();
+  const replays = rows.touches.filter(t => t.id === 'T02');
+  assert.equal(replays.length, 2);
+  const a = build(rows).campaigns[0];
+  assert.equal(a.metrics.outreach, 20000);
+  assert.equal(a.metrics.combinedPerRepeat, 140000);
+  assert.equal(a.workload.find(w => w.employee === 'E02').calls, 1);
+  replays[1].id = ['T02'];
+  assert.throws(() => build(rows), /Invalid simulation: touches.id/);
+});
+
+test('a malformed delayed H02 shift fails ingestion before or after arrival', () => {
+  const rows = generate();
+  Object.assign(rows.assignments.find(a => a.id === 'H02'), { known: '2026-05-04T09:30', shift: [] });
+  for (const cutoff of ['2026-05-04T09:26', '2026-05-04T09:30']) {
+    assert.throws(() => build(rows, cutoff), /Invalid simulation: assignments.shift/);
+  }
+});
+
+// Use a cutoff before every fixture row so no join, conflict or metric check can mask a schema bug.
+const beforeFixture = '2026-01-01T00:00';
+function rejectField(table, field, values, i = 0) {
+  const rows = generate();
+  for (const value of values) {
+    rows[table][i][field] = value;
+    assert.throws(() => build(rows, beforeFixture), /Invalid simulation:/, table + '.' + field);
+  }
+}
+
+test('all nine grains require primitive, nonblank, trimmed IDs, references and dimensions', () => {
+  const columns = {
+    spend: 'campaign ad placement', media: 'id identity campaign ad', leads: 'id media',
+    identities: 'id lead', assignments: 'id lead employee team shift', touches: 'id lead employee assignment',
+    responses: 'id touch', orders: 'id identity voucher', lines: 'order sku'
+  };
+  const base = generate();
+  for (const [table, fields] of Object.entries(columns)) {
+    const i = table === 'touches' ? 1 : 0; // Use a human call with both references.
+    for (const field of fields.split(' ')) {
+      const id = base[table][i][field];
+      const invalid = [[id], {}, true, false, 1, undefined, '', ' \t', ' ' + id, id + '\u00a0',
+        id + '\u200b', 'e\u0301'];
+      if (!['leads.media', 'orders.identity', 'orders.voucher'].includes(table + '.' + field)) invalid.push(null);
+      rejectField(table, field, invalid, i);
+    }
+  }
+});
+
+test('strict enums, boolean consent, nullable references, safe counts and integer VND', () => {
+  rejectField('leads', 'consent', [null, 1, 'false', [], {}]);
+  for (const [table, field] of [['touches', 'channel'], ['touches', 'status'], ['responses', 'status'], ['orders', 'status']]) {
+    const value = generate()[table][0][field];
+    rejectField(table, field, [null, true, [value], {}, value + ' ', 'unknown']);
+  }
+  rejectField('touches', 'employee', ['E01']);
+  rejectField('touches', 'assignment', ['H01']);
+  rejectField('touches', 'status', ['sent'], 1);
+  rejectField('orders', 'voucher', [null]); // O01 has a nonzero discount.
+  const bad = [NaN, Infinity, -Infinity, -1, 1.5, Number.MAX_SAFE_INTEGER + 1, '1', true, [1], {}, null];
+  for (const [table, field] of [['spend', 'vnd'], ['touches', 'vnd'], ['orders', 'discount'], ['lines', 'unitVnd']]) {
+    rejectField(table, field, bad);
+  }
+  for (const field of ['quantity', 'line']) rejectField('lines', field, [...bad, 0]);
+  rejectField('lines', 'quantity', [Number.MAX_SAFE_INTEGER]);
+  const rows = generate();
+  rows.spend[0].vnd = Number.MAX_SAFE_INTEGER;
+  assert.throws(() => build(rows), /vnd total/);
+});
+
+test('strict civil minutes and row shapes are validated before any table is deduplicated', () => {
+  const invalid = [null, true, 0, {}, ['2026-05-04T08:00'], '2026-05-04', '2026-05-04T08:00Z',
+    '2026-02-29T08:00', '2026-04-31T09:00', '2026-05-04T24:00', '2026-05-04T08:60'];
+  for (const t of invalid) assert.throws(() => build(generate(), t), /ICT minute/);
+  for (const field of ['at', 'known']) rejectField('responses', field, invalid);
+  rejectField('orders', 'known', [beforeFixture]);
+  const rows = generate();
+  rows.touches.at(-1).vnd++; // Visible conflict must not preempt validation of the last grain.
+  rows.lines[0].sku = false;
+  assert.throws(() => build(rows), /lines.sku/);
+  for (const lines of [null, {}, [null], [[]], [{}]]) {
+    assert.throws(() => build({ ...rows, lines }, beforeFixture), /Invalid simulation: lines/);
+  }
+});
+
 test('a second call changes logged cost and workload once without duplicating acquisition or buyers', () => {
   const input = generate();
   const call = { ...input.touches[1], id: 'T10', at: '2026-05-04T09:35', known: '2026-05-04T09:35', vnd: 7000 };

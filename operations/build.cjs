@@ -8,7 +8,6 @@ const AS_OF = '2026-06-30T23:59';
 const SLA = 15;
 const WINDOW = 30;
 const day = time => time.slice(0, 10);
-const sum = (rows, key) => rows.reduce((n, r) => n + r[key], 0);
 const ratio = (n, d) => d ? n / d : null;
 const index = rows => new Map(rows.map(row => [row.id, row]));
 const money = n => Number.isSafeInteger(n) && n >= 0;
@@ -18,42 +17,85 @@ function check(valid, field) {
   if (!valid) throw new Error('Invalid simulation: ' + field);
 }
 
+function sum(rows, key) {
+  const total = rows.reduce((n, r) => n + r[key], 0);
+  check(money(total), key + ' total');
+  return total;
+}
+
 function timestamp(t) {
   // Validate the local calendar fields independently of the host time zone.
+  check(typeof t === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(t) && !t.startsWith('0000'), 'ICT minute');
   const ms = Date.parse(t + 'Z');
   check(Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 16) === t, 'ICT minute');
 }
 
 // Fixed columns also give a stable fingerprint when a delivery reorders its fields.
 const byId = r => [r.id];
+const text = v => typeof v === 'string' && v.length > 0 && v.trim() === v &&
+  v.normalize('NFC') === v && !/[\p{Cc}\p{Cf}]/u.test(v);
+const nullableText = v => v === null || text(v);
+const positive = v => Number.isSafeInteger(v) && v > 0;
+const oneOf = (...values) => v => values.includes(v);
 const schema = {
-  spend: ['campaign ad placement vnd', r => [r.campaign, day(r.at), r.ad]],
-  media: ['id identity campaign ad', byId],
-  leads: ['id media consent', byId],
-  identities: ['id lead', byId],
-  assignments: ['id lead employee team shift', byId],
-  touches: ['id lead channel status vnd employee assignment', byId],
-  responses: ['id touch status', byId],
-  orders: ['id identity status voucher discount', byId],
-  lines: ['order line sku quantity unitVnd', r => [r.order, r.line]]
+  spend: [{ campaign: text, ad: text, placement: text, vnd: money }, r => [r.campaign, day(r.at), r.ad]],
+  media: [{ id: text, identity: text, campaign: text, ad: text }, byId],
+  leads: [{ id: text, media: nullableText, consent: v => typeof v === 'boolean' }, byId],
+  identities: [{ id: text, lead: text }, byId],
+  assignments: [{ id: text, lead: text, employee: text, team: text, shift: text }, byId],
+  touches: [{ id: text, lead: text, channel: oneOf('call', 'ZNS', 'ZBS'), status: text,
+    vnd: money, employee: nullableText, assignment: nullableText }, byId],
+  responses: [{ id: text, touch: text, status: oneOf('delivered', 'failed', 'read', 'replied') }, byId],
+  orders: [{ id: text, identity: nullableText, status: oneOf('completed', 'cancelled'),
+    voucher: nullableText, discount: money }, byId],
+  lines: [{ order: text, line: positive, sku: text, quantity: positive, unitVnd: money }, r => [r.order, r.line]]
 };
 
-function visible(input, asOf) {
-  timestamp(asOf);
+function hasFields(value, fields) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) &&
+    [Object.prototype, null].includes(Object.getPrototypeOf(value)) &&
+    Reflect.ownKeys(value).length === fields.length && fields.every(f => Object.hasOwn(value, f));
+}
+
+// Validate the entire delivery, including late rows, before filtering or constructing any keys.
+function ingest(input) {
+  check(hasFields(input, Object.keys(schema)), 'tables');
   const result = {};
-  for (const [table, [columns, key]] of Object.entries(schema)) {
-    const fields = ['at', 'known', ...columns.split(' ')];
-    const seen = new Map();
+  for (const [table, [columns]] of Object.entries(schema)) {
+    const fields = ['at', 'known', ...Object.keys(columns)];
+    check(Array.isArray(input[table]), table + ' rows');
+    result[table] = [];
     for (const raw of input[table]) {
-      timestamp(raw.at);
-      timestamp(raw.known);
-      check(raw.at <= raw.known, table + ' arrival');
-      if (raw.at > asOf || raw.known > asOf) continue;
-      check(Object.keys(raw).length === fields.length && fields.every(f => Object.hasOwn(raw, f)), table + ' columns');
+      check(hasFields(raw, fields), table + ' columns');
       const row = Object.fromEntries(fields.map(f => [f, raw[f]]));
-      const parts = key(row);
-      check(parts.every(Boolean), table + ' key');
-      const id = JSON.stringify(parts);
+      timestamp(row.at);
+      timestamp(row.known);
+      check(row.at <= row.known, table + ' arrival');
+      for (const [field, valid] of Object.entries(columns)) check(valid(row[field]), table + '.' + field);
+      if (table === 'touches') {
+        if (row.channel === 'call') {
+          check(row.employee !== null && /^E\d+$/.test(row.employee) &&
+            row.assignment !== null && /^H\d+$/.test(row.assignment) &&
+            ['connected', 'busy', 'no answer'].includes(row.status), 'call ' + row.id);
+        } else {
+          check(row.employee === null && row.assignment === null && row.status === 'sent', 'message ' + row.id);
+        }
+      }
+      if (table === 'orders') check(!row.discount || row.voucher !== null, 'orders.voucher');
+      if (table === 'lines') check(money(row.quantity * row.unitVnd), 'lines.amount');
+      result[table].push(row);
+    }
+  }
+  return result;
+}
+
+function visible(input, asOf) {
+  const result = {};
+  for (const [table, [, key]] of Object.entries(schema)) {
+    const seen = new Map();
+    for (const row of input[table]) {
+      if (row.at > asOf || row.known > asOf) continue;
+      const id = JSON.stringify(key(row));
       check(!seen.has(id) || isDeepStrictEqual(row, seen.get(id)), table + ' conflict ' + id);
       seen.set(id, row);
     }
@@ -67,15 +109,13 @@ function purchases({ orders, lines }) {
   const headers = index(orders);
   for (const item of lines) {
     const header = headers.get(item.order);
-    check(header?.at === item.at && header.known === item.known && item.sku &&
-      Number.isSafeInteger(item.line) && item.line > 0 && Number.isSafeInteger(item.quantity) &&
-      item.quantity > 0 && money(item.unitVnd), 'line ' + item.order);
+    check(header?.at === item.at && header.known === item.known, 'line ' + item.order);
   }
   return orders.map(order => {
     const items = lines.filter(item => item.order === order.id);
-    const netVnd = items.reduce((n, item) => n + item.quantity * item.unitVnd, 0) - order.discount;
-    check(items.length && ['completed', 'cancelled'].includes(order.status) &&
-      money(order.discount) && (!order.discount || order.voucher) && money(netVnd), 'order ' + order.id);
+    const gross = items.reduce((n, item) => n + item.quantity * item.unitVnd, 0);
+    const netVnd = gross - order.discount;
+    check(items.length && money(gross) && money(netVnd), 'order ' + order.id);
     return { ...order, lines: items, netVnd };
   });
 }
@@ -132,6 +172,7 @@ function campaignReport(campaign, data, journeys) {
   const touches = leads.flatMap(l => l.touches);
   const ads = sum(spend, 'vnd');
   const outreach = sum(touches, 'vnd');
+  check(money(ads + outreach), 'combined VND');
   const buyers = leads.filter(l => l.nu);
   const mature = buyers.filter(l => l.repeats !== null);
   const atLeast = n => mature.filter(l => l.repeats.length >= n).length;
@@ -159,11 +200,7 @@ function validateTouches(data, leads) {
   const assignments = index(data.assignments);
   let complete = true;
   for (const t of data.touches) {
-    check(money(t.vnd), 'touch cost ' + t.id);
     if (t.channel === 'call') {
-      check(typeof t.employee === 'string' && /^E\d+$/.test(t.employee) &&
-        typeof t.assignment === 'string' && /^H\d+$/.test(t.assignment) &&
-        ['connected', 'busy', 'no answer'].includes(t.status), 'call ' + t.id);
       const parent = assignments.get(t.assignment);
       if (!parent) {
         complete = false;
@@ -172,23 +209,20 @@ function validateTouches(data, leads) {
       const owner = data.assignments.filter(a => a.lead === t.lead && a.at <= t.at).at(-1);
       check(parent === owner && parent.employee === t.employee, 'call ' + t.id);
     } else {
-      check(leads.get(t.lead).consent && ['ZNS', 'ZBS'].includes(t.channel) && t.status === 'sent' &&
-        t.employee === null && t.assignment === null, 'simulated message consent or status ' + t.id);
+      check(leads.get(t.lead).consent, 'simulated message consent ' + t.id);
     }
   }
   return complete;
 }
 
 function build(input = generate(), asOf = AS_OF) {
-  const data = visible(input, asOf);
+  timestamp(asOf);
+  const data = visible(ingest(input), asOf);
   const forms = index(data.media);
   const leads = index(data.leads);
   const touches = index(data.touches);
   const identities = index(data.identities);
   const matches = new Map();
-  for (const ad of data.spend) check(money(ad.vnd) && ad.placement, 'spend');
-  for (const form of data.media) check(form.campaign && form.identity && form.ad, 'media');
-  for (const lead of data.leads) check(typeof lead.consent === 'boolean', 'consent');
   for (const match of data.identities) {
     check(leads.get(match.lead)?.at <= match.at && !matches.has(match.lead), 'CRM identity');
     matches.set(match.lead, match);
@@ -196,13 +230,9 @@ function build(input = generate(), asOf = AS_OF) {
   for (const row of [...data.assignments, ...data.touches]) {
     check(leads.get(row.lead)?.at <= row.at, 'lead reference ' + row.id);
   }
-  for (const row of data.assignments) {
-    check(row.employee && row.team && row.shift, 'assignment ' + row.id);
-  }
   for (const r of data.responses) {
     const parent = touches.get(r.touch);
-    check(parent?.at <= r.at && parent.channel !== 'call' &&
-      ['delivered', 'failed', 'read', 'replied'].includes(r.status), 'response ' + r.id);
+    check(parent?.at <= r.at && parent.channel !== 'call', 'response ' + r.id);
   }
   const orders = purchases(data);
   const snapshot = { version: 1, as_of: asOf, zone: 'ICT', currency: 'VND', synthetic: true,

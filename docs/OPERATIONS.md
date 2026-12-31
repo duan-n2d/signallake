@@ -9,6 +9,13 @@ Amounts are nonnegative integer VND. Never combine them with the V2 retail artif
 
 All events carry `at` (event time) and `known` (first available time) in ICT, fixed UTC+07,
 at minute precision (`YYYY-MM-DDTHH:mm`). The default cutoff is 2026-06-30T23:59 inclusive.
+Validate all nine tables and every delivery before applying the cutoff, including future
+and late arrivals. Invalid input stops the build without a report. IDs, references and
+dimensions must be nonempty, trimmed NFC strings without control or format characters.
+Only the nullable links and voucher below accept null. Consent is boolean. VND amounts
+are nonnegative safe integers. Line numbers and quantities are positive safe integers.
+Channel and status values must match their event type. No values are coerced or trimmed.
+
 Use only rows where both times are at or before cutoff. Require known ≥ at. Deduplicate
 visible rows per table by the key below, ignore exact replays and reject conflicting payloads.
 Order by event time then key. Later arrivals can revise a later snapshot, never an earlier one.

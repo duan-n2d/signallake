@@ -142,7 +142,14 @@ const SignalLakeQuery = (() => {
       return abstain('clarify', chooseMetric);
     }
     let text = question.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replaceAll('đ', 'd')
-      .replace(/(\d)\.\.(?=\d)/g, '$1 to ').replace(/[–—]/g, ' - ').replaceAll(',', ' ').replace(/[?.!]+\s*$/, '').trim().replace(/\s+/g, ' ');
+      .replace(/(\d)\.\.(?=\d)/g, '$1 to ').replace(/[–—]/g, ' - ').replace(/[?.!,]+\s*$/, '').trim().replace(/\s+/g, ' ');
+    // Preserve calendar punctuation ("June 24, 2026"), never erase a list boundary.
+    text = text.replace(/\b(\d{1,2}), *(?=\d{4}\b)/g, '$1 ');
+    if (/[,;|&，、；]|\w *\/ *(?=[a-z])|[a-z] *\+/.test(text)) return abstain('clarify', chooseMetric);
+    const chooseFirst = 'Choose a cohort total (“June cohort web revenue”) or only first orders (“web first observed order value in June”).';
+    const buyer = /\b(?:buyers?|customers?|khach(?: hang)?|nguoi mua)\b/.test(text);
+    const firstPhrase = /\b(?:first observed|first (?:orders?|purchases?)(?! value (?:band|under|50|at least))|dau tien|lan dau|don dau)\b/.test(text);
+    if (buyer && firstPhrase) return abstain('clarify', chooseFirst);
     if (/\b(?:from|to|through|and|for|in|during|on|within|over|tu|den|trong|va|cua)$/.test(text)) {
       return abstain('clarify', 'Complete the filter or date range before running the query.');
     }
@@ -199,6 +206,7 @@ const SignalLakeQuery = (() => {
         if (match(text, /^(?:past week|tuan qua)/)) return abstain('clarify', chooseTime);
         return abstain('unsupported', unsupported);
       }
+      if (metric && token === 'first observed') return abstain('clarify', chooseFirst);
       if (metric && ['and', 'va'].includes(token)) flags.add('joined');
       previous = dimension ? 'dimension' : token;
       text = text.slice(token.length).trimStart();

@@ -273,6 +273,9 @@ def check_workbench(page, d):
     submit("orders for web buyers")
     expect(answer).to_have_text("47")
     for text, reason in [
+        ("orders for web buyers first observed in June", "Clarify the question"),
+        ("revenue for web customers first observed in June", "Clarify the question"),
+        ("How many orders, web buyers?", "Clarify the question"),
         ("How many orders and web buyers?", "Clarify the question"),
         ("buyers with 2+ orders during May", "Different data grains"),
         ("Khách hàng có ít nhất 2 đơn trong tháng 5", "Different data grains"),

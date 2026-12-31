@@ -181,6 +181,30 @@ test('first orders use one first value per buyer, distinct from ongoing cohort t
   assert.equal(ask('June cohort revenue').value, 877);
 });
 
+test('buyer qualification cannot silently change the measure to first orders', () => {
+  for (const text of ['orders for web buyers first observed in June',
+    'revenue for web customers first observed in June', 'orders for VN first observed in June',
+    'first orders for web buyers in June', 'Doanh thu của khách hàng web có đơn đầu tiên tháng 6',
+    'Số đơn của khách web được quan sát lần đầu trong tháng 6']) {
+    reject(text, 'clarify');
+    assert.match(query(data, text).message, /cohort total.*first orders/);
+  }
+  assert.equal(ask('June cohort web orders').value, 8);
+  assert.equal(ask('June cohort web revenue').value, 326);
+  assert.equal(ask('web first observed orders in June').value, 6);
+  assert.equal(ask('web first observed order value in June').value, 270);
+});
+
+test('list separators cannot turn a second measure into a buyer qualifier', () => {
+  for (const text of ['How many orders, web buyers?', 'orders,web buyers', 'orders; web customers',
+    'orders / web buyers', 'orders | VN buyers', 'orders + web buyers', 'Số đơn hàng, khách hàng web?']) {
+    reject(text, 'clarify');
+  }
+  assert.equal(ask('orders for web buyers?').value, 47);
+  assert.equal(ask('orders last week,').value, 1);
+  assert.equal(ask('orders June 24, 2026?').value, 1);
+});
+
 test('dated multiple orders require an explicit first-order cohort', () => {
   for (const text of ['buyers with 2+ orders during May', 'customers with at least two orders in May',
     'Khách hàng có ít nhất 2 đơn trong tháng 5', 'observed repeat rate May']) reject(text, 'grain');

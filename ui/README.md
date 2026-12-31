@@ -1,10 +1,27 @@
-# SignalLake · static retail demo
+# SignalLake · static analytics demo
 
 Eight hash routes share one read-only synthetic snapshot, `c35f3c161710d231989d`, as of 2026-06-30. Of 80 observed buyers, 64 completed the 30-day window and 28 repeated (43.75%). June has no eligible buyers, so its rate is N/A. Completed orders total 5,333 fictional units.
 
 **Ask AI → Analytics Workbench** evaluates a finite language against the exported rows. Queries and the last six submitted questions stay in page memory. Clear history or reload to forget them. Enter runs a query, Tab moves through the controls and Escape closes help or history. Agent Studio separately replays the saved trace, whose 43.8% is rounded to one decimal place. There is no database connection, live AI, training or write path.
 
-## Supported questions
+## Campaign journey · V3
+
+Open `#operations` for a separate [synthetic VND simulation](../docs/OPERATIONS.md).
+The ad CPL and mature repeat comparisons cover both campaigns. Select A or B to inspect
+its funnel and open the cost evidence. The handler filter changes the available lead
+histories only. Select L01 to see the clock run across a handoff or L05 for a late reply.
+The simulated team and shift reflect each assignment. No message, call or staffing action
+is available.
+
+Under **Ask about both campaigns**, choose an EN/VI example or enter one supported phrase.
+Examples include `Which campaign has lower ad CPL?`, `Tổng chi phí mỗi khách mua lại`,
+`30-day repeat rate` and `SLA cuộc gọi đầu tiên`. Case is optional. Use Vietnamese
+diacritics because `mỗi`, `mời` and `moi` can mean different things. The UI, query API and
+`node operations/build.cjs --question "Ad CPL"` accept up to 120 UTF-16 code units including
+spaces. Longer submissions, ambiguous wording and requests to split costs by handler prompt
+clarification and withhold results. These rules are separate from the V2 Ask AI language below.
+
+## Supported retail questions
 
 Use one measure, at most one date period and one value per filter. Case, Vietnamese accents and final punctuation are optional. The parser rejects unrecognized terms, ambiguous dates and incompatible filters. Questions are limited to 240 characters. SQL, forecasts, product data, arbitrary groupings and comparisons are outside the language.
 
@@ -28,11 +45,11 @@ From the UI root in PowerShell, use the installed Node.js, Python, Playwright an
 
 ```powershell
 $artifact = '../data/artifacts/demo.json'
-node --test query.test.cjs
+node --test query.test.cjs operations.test.cjs
 python -B -X utf8 browser_smoke.py $artifact
 ```
 
-The test exports into a disposable directory under this root and serves only the five static files on loopback. It reconciles metrics against customers, cohorts and daily rows, verifies export rejection cases and visits every route in Chrome at 1440×850 and 390×850. It checks additional widths, hash navigation, filters, answers, replay, evidence, overflow and browser errors. Requests outside the five local files are blocked and fail the test.
+The test exports into a disposable directory under this root and serves only seven static files on loopback. It reconciles retail metrics against customers, cohorts and daily rows, compares the separate operations export to the generator, verifies export rejection cases and visits all nine routes in Chrome at 1440×850 and 390×850. It checks additional widths, hash navigation, filters, answers, replay, evidence, overflow and browser errors. Requests outside those local files are blocked and fail the test.
 
 ## Preview locally
 

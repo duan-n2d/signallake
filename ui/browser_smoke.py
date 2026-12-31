@@ -19,9 +19,10 @@ APPROVED = {
     "30b3ca63e1a034dd51db57c78303d14f82f6c4d16a176c3ba5fa23b4b3879aa6",
     "e560d3293f576a91a100bd711afa9ad7c02b5dd5a17406ed496a18933faa9fa0",
 }
-FILES = {"index.html", "style.css", "app.js", "query.js", "data.js"}
+FILES = {"index.html", "style.css", "app.js", "query.js", "data.js", "operations.js", "operations-data.js"}
 ROUTES = {
     "overview": "Overview", "ask": "Analytics Workbench", "customers": "Customer 360",
+    "operations": "Campaign journey",
     "metrics": "Metric Explorer", "lakehouse": "Lakehouse Explorer",
     "intelligence": "Intelligence Lab", "agents": "Agent Studio", "health": "Data Health",
 }
@@ -65,11 +66,17 @@ def check_export(artifact, tmp, data):
     cmd = ["node", ROOT / "export.mjs"]
     subprocess.run([*cmd, artifact, out], check=True)
     assert {p.name for p in out.iterdir()} == FILES
-    for file in FILES - {"data.js"}:
+    for file in FILES - {"data.js", "operations-data.js"}:
         assert (out / file).read_bytes() == (ROOT / file).read_bytes(), file
     script = (out / "data.js").read_text(encoding="utf-8")
     assert script.startswith("window.SIGNALLAKE_DEMO = ") and "<" not in script
     assert json.loads(script.split(" = ", 1)[1].rstrip(";\n")) == data
+    ops = (out / "operations-data.js").read_text(encoding="utf-8")
+    assert ops.startswith("window.SIGNALLAKE_OPERATIONS = ") and "<" not in ops
+    generated = json.loads(subprocess.check_output(["node", ROOT.parent / "operations/build.cjs"]))
+    assert json.loads(ops.split(" = ", 1)[1].rstrip(";\n")) == generated
+    assert generated["snapshot"]["synthetic"] and generated["snapshot"]["action"] == "none"
+    assert generated["snapshot"]["currency"] == "VND" and "R06" not in ops
     alternate = tmp / "other-eol.json"
     raw = artifact.read_bytes()
     alternate.write_bytes(raw.replace(b"\r\n", b"\n") if b"\r\n" in raw else raw.replace(b"\n", b"\r\n"))
@@ -87,7 +94,7 @@ def check_export(artifact, tmp, data):
         result = subprocess.run([*cmd, bad, rejected], capture_output=True)
         assert result.returncode != 0 and b"Unapproved artifact" in result.stderr
         assert not rejected.exists()
-    print("PASS exact five-file export, refused overwrite, incomplete fixture and extra payload", flush=True)
+    print("PASS exact seven-file export, refused overwrite, incomplete fixture and extra payload", flush=True)
     return out
 
 
@@ -329,10 +336,107 @@ def check_workbench(page, d):
     expect(guide).to_have_attribute("aria-expanded", "false")
 
 
+def check_assignment_delay(page):
+    # Re-render the same route with point-in-time builds. The exported data stays untouched.
+    reports = json.loads(subprocess.check_output(["node", "-e", """
+        const {generate} = require('./operations/fixture.cjs');
+        const {build} = require('./operations/build.cjs');
+        const rows = generate();
+        rows.assignments.find(a => a.id === 'H02').known = '2026-05-04T09:30';
+        console.log(JSON.stringify(['09:26', '09:30'].map(t => build(rows, '2026-05-04T' + t))));
+    """], cwd=ROOT.parent))
+    replace = """report => {
+        window.SIGNALLAKE_OPERATIONS = report;
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }"""
+    saved = page.evaluate("window.SIGNALLAKE_OPERATIONS")
+    view = page.locator("#view")
+    try:
+        page.evaluate(replace, reports[0])
+        expect(view.get_by_role("status")).to_contain_text("Metrics are withheld")
+        expect(view.locator("textarea, button, progress, table, .results, .ops-answer, .ops-history")).to_have_count(0)
+        expect(view).not_to_contain_text("VND")
+        page.evaluate(replace, reports[1])
+        expect(view.locator(".ops-history")).to_contain_text("25 min · missed")
+        expect(view.locator(".ops-history")).to_contain_text("Arrived 05-04 · 09:30")
+        expect(view.locator(".ops-history .attempt")).to_contain_text("E02 / East / Flex")
+        check_width(page)
+    finally:
+        page.evaluate(replace, saved)
+
+
+def check_operations(page):
+    view = page.locator("#view")
+    expect(page.locator("#as-of")).to_have_attribute("datetime", "2026-06-30T23:59+07:00")
+    expect(page.locator("#source-id")).to_have_text(re.compile("^ops-[0-9a-f]{16}$"))
+    expect(view.locator(".ops-bar strong")).to_have_text(["60,000", "20,000", "140,000", "170,000"])
+    expect(view.locator(".ops-bar.lower b")).to_have_text(["B", "A"])
+    expect(view.locator(".ops-funnel strong")).to_have_text(["3", "2", "2", "2", "1"])
+    history = view.locator(".ops-history")
+    for label in ["M01 · Campaign A · AD2", "09:00", "09:12", "09:25", "25 min · missed",
+                  "E02 / East / Flex", "SKU-2", "V10", "RU3+"]:
+        expect(history).to_contain_text(label)
+    view.get_by_text("Ask about both campaigns", exact=False).click()
+    question = view.get_by_role("textbox", name="Operations question")
+    answer = view.get_by_role("status")
+    question.fill("Tổng chi phí mỗi khách mua lại?")
+    question.press("Enter")
+    expect(answer).to_contain_text("140,000 ÷ 1 = 140,000 VND")
+    expect(answer).to_contain_text("L03")
+    for text, reason in [
+        ("Tổng chi phí mời khách mua lại", "Choose one question"),
+        ("Tong chi phi moi khach mua lai", "Choose one question"),
+        ("Ad CPL".ljust(120) + " for E01", "120"),
+        ("Chi phí quảng cáo mỗi lead".ljust(120) + " cho E01", "120"),
+    ]:
+        question.fill(text)
+        expect(question).to_have_value(text)
+        expect(answer).to_be_empty()
+        question.press("Enter")
+        expect(answer).to_contain_text(reason)
+        expect(answer).not_to_contain_text("VND")
+        expect(view.locator(".ops-answer strong, progress, table, .ops-funnel, .ops-history, .ops-buttons")).to_have_count(0)
+        expect(view).not_to_contain_text("Reconciliation across campaigns")
+        check_width(page)
+        view.get_by_role("button", name="Ad CPL", exact=True).click()
+        expect(answer).to_contain_text("20,000 VND")
+        expect(view.locator(".ops-bar")).to_have_count(4)
+    question.fill("Ad CPL E01")
+    expect(answer).to_be_empty()
+    question.press("Enter")
+    expect(answer).to_contain_text("Choose one question")
+    view.get_by_role("button", name="First attempt SLA").click()
+    expect(answer).to_contain_text("L01 25 min · missed")
+    view.get_by_role("button", name="Campaign B").click()
+    expect(view.locator(".ops-funnel strong")).to_have_text(["5", "4", "2", "1", "1"])
+    view.get_by_text("Inspect ad spend", exact=False).click()
+    expect(view.get_by_role("table", name="Ad spend in VND").locator("tbody tr")).to_have_count(3)
+    expect(view.get_by_role("table", name="Form to CRM links")).to_contain_text("No link")
+    expect(view.get_by_role("table", name="Logged outreach in VND")).to_contain_text("70,000")
+    view.get_by_role("button", name="L04 · Pending NU").click()
+    expect(history).to_contain_text("ZNS · failed")
+    handler = view.get_by_role("combobox")
+    handler.select_option(label="E01 / West / PM")
+    expect(history).to_contain_text("L05 · Nonbuyer · SLA overdue")
+    expect(history).to_contain_text("ZBS · replied")
+    expect(history).to_contain_text("Arrived 05-07")
+    expect(view.get_by_role("button", name="L04 · Pending NU")).to_have_count(0)
+    expect(view.locator(".ops-bar strong").last).to_have_text("170,000")
+    check_width(page)
+    handler.select_option(label="Unassigned")
+    expect(history).to_contain_text("L06 · Nonbuyer · SLA unassigned")
+    expect(view).to_contain_text("Excluded from campaign metrics")
+    check_width(page)
+    check_assignment_delay(page)
+
+
 def check_view(page, route, d):
     view = page.locator("#view")
     expect(page.locator("[aria-current=page]")).to_have_attribute("data-view", route)
     expect(page.locator("#snapshot")).to_have_text("Synthetic · Read-only")
+    if route == "operations":
+        check_operations(page)
+        return
     expect(page.locator("#as-of")).to_have_attribute("datetime", d["snapshot"]["as_of"])
     expect(page.locator("#source-id")).to_have_text(d["snapshot"]["id"])
     check_width(page)
@@ -440,8 +544,9 @@ def smoke(browser, origin, width, data):
     check_width(page)
     page.context.close()
     assert not errors and len(urls) == len(FILES), (urls, errors)
-    print(f"PASS {width}x850 · 8 routes · EN/VI, math, keyboard, XSS, evidence, abstention, filter, denominators, schemas, "
-          "stop/replay, history · 0 console/page errors · 0 horizontal overflow · 5 local requests only", flush=True)
+    print(f"PASS {width}x850 · 8 retail routes + campaign journey · EN/VI, math, keyboard, XSS, evidence, abstention, "
+          "filter, denominators, schemas, stop/replay, history · 0 console/page errors · 0 horizontal overflow · "
+          "7 local requests only", flush=True)
 
 
 def main():

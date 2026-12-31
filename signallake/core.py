@@ -1,7 +1,12 @@
 """Deterministic, local-only semantic warehouse and illustrative agent."""
 import hashlib
 import json
+import math
+import re
 import sqlite3
+from collections import defaultdict
+from contextlib import contextmanager
+from copy import deepcopy
 from datetime import date, timedelta
 from pathlib import Path
 
@@ -50,16 +55,29 @@ def generate():
     return rows
 
 FIELDS = ("event_id", "order_id", "customer_id", "order_date", "amount_cents", "status", "channel", "country")
+TABLES = ("bronze_orders", "silver_orders", "gold_customer_360", "gold_retention_cohort",
+          "gold_revenue_daily", "feature_day7", "label_day30")
+MAX_CENTS = 2**63 - 1  # SQLite INTEGER and sum() over nonnegative cents
+
+
+def _parse_date(value):
+    # SQL and the as-of filter compare ISO dates as text.
+    parsed = date.fromisoformat(value) if isinstance(value, str) else None
+    if parsed is None or parsed.isoformat() != value:
+        raise ValueError("expected YYYY-MM-DD")
+    return parsed
+
+
 def validate(rows):
     by_event, by_order = {}, {}
     for r in rows:
-        if set(r) != set(FIELDS):
+        if not isinstance(r, dict) or r.keys() != set(FIELDS):
             raise ValueError("invalid schema")
         if any(not isinstance(r[k], str) or not r[k].strip() for k in FIELDS if k != "amount_cents"):
             raise ValueError("missing identity or dimension")
-        if date.fromisoformat(r["order_date"]).isoformat() != r["order_date"]:
-            raise ValueError("noncanonical date")
-        if type(r["amount_cents"]) is not int or r["amount_cents"] < 0 or r["status"] not in ("completed", "cancelled"):
+        _parse_date(r["order_date"])
+        cents = r["amount_cents"]
+        if type(cents) is not int or not 0 <= cents <= MAX_CENTS or r["status"] not in ("completed", "cancelled"):
             raise ValueError("invalid amount/status")
         for mapping, key in ((by_event, "event_id"), (by_order, "order_id")):
             if r[key] in mapping and mapping[r[key]] != r:
@@ -78,8 +96,8 @@ WITH purchased AS (
 SELECT f.customer_id,f.order_date first_order_date,f.channel,f.country,f.amount_cents first_order_cents,
  count(p.order_id) orders,sum(p.amount_cents) total_revenue_cents,
  CASE WHEN date(f.order_date,'+30 days')<=:as_of THEN 1 ELSE 0 END matured,
- CASE WHEN date(f.order_date,'+30 days')>:as_of THEN NULL
-      WHEN max(CASE WHEN p.order_date>f.order_date AND p.order_date<=date(f.order_date,'+30 days') THEN 1 ELSE 0 END)=1 THEN 1 ELSE 0 END repeat_30d,
+ CASE WHEN date(f.order_date,'+30 days')<=:as_of THEN
+      max(CASE WHEN p.order_date>f.order_date AND p.order_date<=date(f.order_date,'+30 days') THEN 1 ELSE 0 END) END repeat_30d,
  CASE WHEN f.amount_cents<5000 THEN 'under_50' ELSE '50_plus' END first_order_value_band
 FROM firsts f JOIN purchased p USING(customer_id)
 GROUP BY f.customer_id,f.order_date,f.channel,f.country,f.amount_cents;
@@ -102,20 +120,40 @@ SELECT customer_id,repeat_30d FROM gold_customer_360 WHERE matured=1;
 """
 def records(db, sql, args=()):
     return [dict(r) for r in db.execute(sql, args)]
+
+
+@contextmanager
+def _rebuild(db):
+    # SQLite's implicit transaction can start at INSERT, after the destructive DDL.
+    # A savepoint also leaves any enclosing caller transaction under caller control.
+    db.execute("SAVEPOINT signallake_build")
+    try:
+        yield
+        db.execute("RELEASE signallake_build")
+    except BaseException:
+        if db.in_transaction:
+            db.execute("ROLLBACK TO signallake_build")
+            db.execute("RELEASE signallake_build")
+        raise
+
+
 def build(rows, as_of=AS_OF, db=None):
     """A disposable snapshot. Validate first, then build all layers. Caller owns db."""
-    date.fromisoformat(as_of)
+    _parse_date(as_of)
+    rows = list(rows)
     unique = validate(rows)
     observed = [r for r in unique if r["order_date"] <= as_of]
+    if sum(r["amount_cents"] for r in observed if r["status"] == "completed") > MAX_CENTS:
+        raise ValueError("completed revenue exceeds SQLite integer range")
     # Only as-of-visible data enters the published snapshot fingerprint.
     snapshot_id = hashlib.sha256(canonical({"as_of": as_of, "rows": observed, "metric": METRIC}).encode()).hexdigest()[:20]
     own = db is None
     db = db or sqlite3.connect(":memory:")
+    previous_factory = db.row_factory
     db.row_factory = sqlite3.Row
     try:
-        with db:
-            # Atomic full snapshot rebuild; table names are fixed constants.
-            for table in ("label_day30","feature_day7","gold_revenue_daily","gold_retention_cohort","gold_customer_360","silver_orders","bronze_orders"):
+        with _rebuild(db):
+            for table in reversed(TABLES):
                 db.execute(f"DROP TABLE IF EXISTS {table}")
             statements = [s.strip() for s in DDL.split(";") if s.strip()]
             for statement in statements[:2]:
@@ -128,6 +166,7 @@ def build(rows, as_of=AS_OF, db=None):
             result = export(db, as_of, snapshot_id, len(rows)-len(unique), len(unique)-len(observed))
         return result
     finally:
+        db.row_factory = previous_factory
         if own:
             db.close()
 
@@ -156,32 +195,115 @@ def export(db, as_of, snapshot_id, duplicate_count, future_count):
         "metrics":[metric(METRIC["id"],METRIC["label"],repeats/eligible if eligible else None,"fraction",repeats,eligible),
                    metric("observed_revenue","Observed completed-order revenue",total_cents/100,"units"),
                    metric("observed_customers","Observed customers",len(customers),"count")],
-        "metric_definition":METRIC, "cohorts":cohorts,"revenue_daily":revenue,"customers":customers,
-        "quality":{"status":"pass" if all(c["status"]=="pass" for c in checks) else "fail","checks":checks,"lineage":LINEAGE},
-        "tables":[{"name":t,"rows":db.execute(f"SELECT count(*) FROM {t}").fetchone()[0],"columns":[r[1] for r in db.execute(f"PRAGMA table_info({t})")]} for t in ("bronze_orders","silver_orders","gold_customer_360","gold_retention_cohort","gold_revenue_daily","feature_day7","label_day30")],
+        "metric_definition":deepcopy(METRIC), "cohorts":cohorts,"revenue_daily":revenue,"customers":customers,
+        "quality":{"status":"pass" if all(c["status"]=="pass" for c in checks) else "fail","checks":checks,"lineage":deepcopy(LINEAGE)},
+        "tables":[{"name":t, "rows":db.execute(f"SELECT count(*) FROM {t}").fetchone()[0],
+                   "columns":[r[1] for r in db.execute(f"PRAGMA table_info({t})")]} for t in TABLES],
         "features": {"grain":"customer at day 7", "label_boundary":"day 30, matured only", "state":"offline feature table; no fitted model"},
     }
     artifact["trace"] = answer(artifact, "What is the 30-day repeat purchase rate?")
     return artifact
 
 def query_metric(artifact, metric_id):
-    for m in artifact["metrics"]:
-        if m["id"] == metric_id:
-            return {**m, "snapshot_id":artifact["snapshot"]["id"]}
-    raise ValueError("unknown metric")
+    matches = [m for m in artifact["metrics"] if m["id"] == metric_id]
+    if len(matches) != 1:
+        raise ValueError("unknown or ambiguous metric")
+    return {**matches[0], "snapshot_id":artifact["snapshot"]["id"]}
+
+
+def _matches_rate(numerator, denominator, value, repeats, eligible):
+    if type(numerator) is not int or type(denominator) is not int:
+        return False
+    if (numerator, denominator) != (repeats, eligible):
+        return False
+    if eligible == 0:
+        return value is None
+    return type(value) in (int, float) and value == repeats / eligible
+
+
+def _verify_totals(artifact, as_of):
+    count = query_metric(artifact, "observed_customers")["value"]
+    if type(count) is not int or count != len(artifact["customers"]):
+        return False
+    daily = artifact["revenue_daily"]
+    if any(_parse_date(row["date"]) > as_of for row in daily):
+        return False
+    revenue = query_metric(artifact, "observed_revenue")["value"]
+    # The JSON contains floating-point units. Allow only rounding from conversion out of cents.
+    total = math.fsum(row["revenue"] for row in daily)
+    return (type(revenue) in (int, float) and math.isfinite(revenue)
+            and math.isclose(revenue, total, rel_tol=1e-15))
+
+
+def _verify_repeat(artifact, metric):
+    """Reconcile each cohort and the published ratio against individual buyer labels."""
+    snapshot = artifact["snapshot"]
+    if (artifact["schema_version"] != 1 or artifact["metric_definition"] != METRIC
+            or snapshot["synthetic"] is not True or not re.fullmatch(r"[0-9a-f]{20}", snapshot["id"])
+            or metric["snapshot_id"] != snapshot["id"]
+            or any(metric[k] != METRIC[k] for k in ("id", "version", "unit", "label"))):
+        return False
+
+    as_of = _parse_date(snapshot["as_of"])
+    if not _verify_totals(artifact, as_of):
+        return False
+    window = METRIC["rules"]["observation_window_days"]
+    labels = defaultdict(list)
+    seen = set()
+    for buyer in artifact["customers"]:
+        cid, label = buyer["customer_id"], buyer["repeat_30d"]
+        age = (as_of - _parse_date(buyer["first_order_date"])).days
+        if not isinstance(cid, str) or not cid.strip() or cid in seen or age < 0:
+            return False
+        seen.add(cid)
+        if type(buyer["matured"]) is not int or buyer["matured"] != int(age >= window):
+            return False
+        if buyer["matured"]:
+            if type(label) is not int or label not in (0, 1):
+                return False
+        elif label is not None:
+            return False
+        labels[buyer["first_order_date"][:7]].append(label)
+
+    repeats = eligible = 0
+    for cohort in artifact["cohorts"]:
+        group = labels.pop(cohort["cohort_month"])
+        n, d = group.count(1), len(group) - group.count(None)
+        if cohort["observed"] != len(group):
+            return False
+        if not _matches_rate(cohort["repeaters"], cohort["eligible"], cohort["rate"], n, d):
+            return False
+        repeats += n
+        eligible += d
+    return not labels and _matches_rate(
+        metric["numerator"], metric["denominator"], metric["value"], repeats, eligible)
+
+
 def answer(artifact, question):
     """Deterministic allowlist, no SQL from user, no LLM or external call."""
     text=question.strip().casefold()
     trace={"question":question,"status":"abstained","steps":[],"answer":"","evidence":[],"action":"none"}
-    trace["steps"].append({"tool":"check_data_quality","status":artifact["quality"]["status"],"output":"Pinned snapshot quality checked."})
-    if artifact["quality"]["status"]!="pass":
+    quality = artifact.get("quality")
+    passed = (isinstance(quality, dict) and quality.get("status") == "pass"
+              and isinstance(quality.get("checks"), list) and quality["checks"]
+              and all(isinstance(c, dict) and c.get("status") == "pass" for c in quality["checks"]))
+    trace["steps"].append({"tool":"check_data_quality","status":"pass" if passed else "fail","output":"Pinned snapshot quality checked."})
+    if not passed:
         trace["answer"]="Withheld: snapshot data quality failed."
         return trace
     if text != "what is the 30-day repeat purchase rate?":
         trace["answer"]="Unsupported question. Choose the documented repeat purchase question. No action taken."
         return trace
     trace["steps"].append({"tool":"describe_metric","status":"pass","output":METRIC["description"]})
-    m=query_metric(artifact,METRIC["id"])
+    try:
+        m = query_metric(artifact, METRIC["id"])
+        verified = _verify_repeat(artifact, m)
+    except (KeyError, TypeError, ValueError, OverflowError):
+        verified = False
+    if not verified:
+        trace["steps"].append({"tool":"verify_evidence","status":"fail","output":"Inconsistent or missing repeat purchase evidence."})
+        trace["answer"] = "Withheld because the repeat purchase evidence could not be verified."
+        return trace
     trace["steps"].append({"tool":"query_metric","status":"pass","output":f'{m["numerator"]}/{m["denominator"]} matured buyers; snapshot {m["snapshot_id"]}'})
     trace["evidence"].append({"metric_id":m["id"],"snapshot_id":m["snapshot_id"],"value":m["value"]})
     trace["steps"].append({"tool":"verify_evidence","status":"pass","output":"Numerator and denominator agree with versioned metric."})

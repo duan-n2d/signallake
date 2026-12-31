@@ -1,6 +1,7 @@
 import argparse
 import json
 import sqlite3
+from contextlib import closing
 from pathlib import Path
 from .core import AS_OF, answer, build, generate, write_artifact
 
@@ -13,7 +14,7 @@ def main():
     a=p.parse_args()
     if a.database:
         Path(a.database).parent.mkdir(parents=True,exist_ok=True)
-        with sqlite3.connect(a.database) as db:
+        with closing(sqlite3.connect(a.database)) as db:
             artifact=build(generate(),a.as_of,db)
     else:
         artifact=build(generate(),a.as_of)

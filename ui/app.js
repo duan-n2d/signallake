@@ -188,51 +188,218 @@
       stat('customers', 'people', customers.label, fmt(customers.value),
         `${customers.value - rate.denominator} awaiting a full 30 days`)),
       grid(revenueChart(), cohorts()),
-      grid(shortcut('ask', 'spark', 'Ask AI · Demo', D.trace.question),
+      grid(shortcut('ask', 'workbench', 'Ask AI · Analytics Workbench', 'Explore orders, revenue and repeat buyers'),
         shortcut('health', 'shield', 'Data Health', `${D.quality.checks.length} checks · Snapshot verdict: ${D.quality.status}`)));
   }
 
+  const engine = SignalLakeQuery;
+  const dateRange = ({ start, end }) => dateFormat.formatRange(new Date(start), new Date(end));
+  const filterNames = { channel: 'Channel', country: 'Country', first_order_value_band: 'First value', customer_id: 'Buyer' };
+
+  function interpretation(plan) {
+    const fields = Object.entries(plan.filters).map(([key, value]) => filterNames[key] + ' · ' + value);
+    const daily = plan.source === 'revenue_daily';
+    return el('div', 'interpretation',
+      el('div', '', icon('calendar'), el('strong', '', dateRange(plan.period)), el('span', '', plan.period.label)),
+      el('div', '', el('span', '', daily ? 'Order date' : 'First order date'),
+        el('strong', '', fields.join('  /  ') || (daily ? 'Completed only' : 'All buyers'))));
+  }
+
+  // At most seven columns. Recompute each ratio from its bucket's own rows.
+  function breakdown({ plan, rows, totals }) {
+    const { start, end } = plan.period;
+    const days = 1 + (Date.parse(end) - Date.parse(start)) / 86400000;
+    const daily = plan.source === 'revenue_daily';
+    const retention = plan.family !== 'orders';
+    const singleCohort = retention && start.slice(0, 7) === end.slice(0, 7);
+    let title, buckets;
+    if (singleCohort) {
+      title = 'Cohort counts';
+      buckets = plan.family === 'observed'
+        ? [['Observed', totals.observed], ['2+ orders', totals.multiple]]
+        : [['Observed', totals.observed], ['Eligible', totals.eligible], ['Repeated', totals.repeaters]];
+    } else {
+      const monthly = retention || days > 35;
+      const step = days <= 7 ? 1 : 7;
+      title = (daily ? 'Order date' : 'First order') + ' · ' +
+        (monthly ? 'monthly' : step === 1 ? 'daily' : '7-day intervals');
+      buckets = [];
+      let from = start;
+      while (from <= end) {
+        const next = new Date(from);
+        if (monthly) next.setUTCMonth(next.getUTCMonth() + 1, 1);
+        else next.setUTCDate(next.getUTCDate() + step);
+        const until = next.toISOString().slice(0, 10);
+        const group = rows.filter(row => row[plan.dateField] >= from && row[plan.dateField] < until);
+        const value = engine.summarize(plan, group)[plan.metric];
+        const label = monthly ? month(from.slice(0, 7)).slice(0, 3)
+          : new Date(from).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
+        const last = new Date(next - 86400000).toISOString().slice(0, 10);
+        buckets.push([label, value, dateRange({ start: from, end: last > end ? end : last }), plan.unit]);
+        from = until;
+      }
+    }
+    const max = Math.max(1, ...buckets.map(b => b[1] || 0));
+    const plot = el('div', 'bucket-plot');
+    plot.setAttribute('role', 'img');
+    const descriptions = [];
+    for (const [label, value, range, unit] of buckets) {
+      const description = (range || label) + ' · ' + fmt(value, unit);
+      descriptions.push(description);
+      const bar = svg('svg', { viewBox: '0 0 40 100', preserveAspectRatio: 'none', 'aria-hidden': true });
+      const height = 100 * (value || 0) / max;
+      bar.append(svg('rect', { x: 0, y: 100 - height, width: 40, height, rx: 2 }));
+      const column = el('div', value ? 'positive' : '', el('strong', '', fmt(value, unit === 'units' ? '' : unit)),
+        bar, el('span', '', label));
+      column.title = description;
+      plot.append(column);
+    }
+    plot.setAttribute('aria-label', title + '. ' + descriptions.join(', '));
+    return el('div', 'breakdown', el('h3', '', title,
+      el('span', '', plan.unit === 'units' ? 'Fictional units' : singleCohort ? 'Buyers' : plan.label)), plot);
+  }
+
+  function evidence(result, details) {
+    const { plan, rows } = result;
+    const daily = plan.source === 'revenue_daily';
+    const spend = plan.family === 'orders';
+    const columns = daily ? [['Date', 'date'], ['Orders', 'order_count'], ['Revenue (u)', 'revenue']] : [
+      ['Buyer ID', 'customer_id'], ['First order', 'first_order_date'], ['Channel', 'channel'],
+      ['Country', 'country'], ['First value band', 'first_order_value_band'],
+      ...(spend ? [['Orders', 'orders'], ['Revenue (u)', 'total_revenue']]
+        : plan.family === 'observed' ? [['Orders', 'orders']]
+          : [['Matured', 'matured'], ['Repeat 30d', r => r.repeat_30d === null ? 'Pending' : r.repeat_30d]])
+    ];
+    const source = el('div', 'source-title', el('h2', '', 'Source evidence'),
+      el('code', '', plan.source), el('span', 'muted', rows.length + (rows.length === 1 ? ' row' : ' rows')),
+      el('code', 'source-snapshot', result.snapshot_id));
+    if (result.metric_id === D.metric_definition.id) {
+      source.insertBefore(el('code', '', result.metric_id + ' · v' + D.metric_definition.version), source.lastChild);
+    }
+    const data = rows.length ? table('Source rows', rows, columns, daily ? 'daily-rows' : 'buyer-rows')
+      : note('No matching rows in this covered period.');
+    if (rows.length > 1) {
+      data.tabIndex = 0;
+      data.setAttribute('role', 'region');
+      data.setAttribute('aria-label', 'Scroll evidence rows');
+    }
+    const info = el('div', 'evidence-note', note(details.caveat), spend ? el('small', '', 'u = fictional units')
+      : plan.family === 'window' ? link('metrics', 'text-link', 'Metric definition', icon('arrow'))
+        : link('customers', 'text-link', 'Customer 360', icon('arrow')));
+    return el('section', 'card evidence', source, ...(daily ? [data, info] : [info, data]));
+  }
+
+  function report(result, details) {
+    const { plan, totals } = result;
+    const related = plan.family === 'orders'
+      ? [['Orders', 'orders'], ['Revenue', 'revenue', 'units'], ['AOV', 'aov', 'units']]
+      : plan.family === 'observed' ? [['Observed', 'observed'], ['2+ orders', 'multiple'], ['Share', 'share', 'fraction']]
+      : [['Observed', 'observed'], ['Eligible', 'eligible'], ['Repeaters', 'repeaters'], ['Rate', 'rate', 'fraction']];
+    const stats = el('dl', 'result-stats');
+    for (const [name, field, unit] of related) {
+      if (field !== plan.metric) stats.append(el('div', '', el('dt', '', name), el('dd', '', fmt(totals[field], unit))));
+    }
+    const primary = el('div', 'primary ' + plan.family, el('h2', '', plan.label),
+      el('strong', 'answer', fmt(result.value, plan.unit)), el('code', 'math', details.formula), stats);
+    return el('section', 'card report', interpretation(plan),
+      el('div', 'analysis', primary, breakdown(result)));
+  }
+
+  const sample = 'total purchase lastweek';
+  let inspectQuestion;
+  let recent = [];
   function ask() {
-    const tr = D.trace;
-    const input = el('input');
-    input.type = 'text';
-    input.value = tr.question;
-    input.setAttribute('aria-label', 'Question');
+    const input = el('textarea');
+    input.id = 'question';
+    input.rows = 1;
+    input.placeholder = 'Ask about orders, revenue or repeat buyers';
     input.autocomplete = 'off';
     input.spellcheck = false;
-    const submit = el('button', '', 'Inspect answer');
-    const form = el('form', 'controls', input, submit);
-    const result = el('div', 'results');
-    result.setAttribute('aria-live', 'polite');
-    function answer() {
-      if (input.value.trim() !== tr.question) {
-        const reset = el('button', 'secondary', 'Use supplied question');
-        reset.onclick = () => {
-          input.value = tr.question;
-          answer();
-          input.focus();
-        };
-        result.replaceChildren(card('Unsupported question', note(
-          'No recorded evidence matches this question. The demo abstains.'), reset));
-        return;
-      }
-      const evidence = tr.evidence.map(e => {
-        const m = metric(e.metric_id);
-        return card('Exact evidence', facts([
-          ['Value', fmt(e.value, m.unit)], ['Repeaters / eligible', `${m.numerator} / ${m.denominator}`],
-          ['Metric', el('code', '', e.metric_id + ' · v' + m.version)],
-          ['Snapshot', el('code', '', e.snapshot_id)]
-        ]), link('metrics', 'text-link', 'Inspect definition', icon('arrow')));
-      });
-      result.replaceChildren(grid(card('Recorded answer', el('p', 'answer', tr.answer),
-        note('The replay rounds the percentage to one decimal place.'),
-        badge(tr.status), badge('Action: ' + tr.action, 'neutral')), ...evidence));
+    input.setAttribute('aria-label', 'Question');
+    input.setAttribute('aria-describedby', 'mode');
+    const submit = el('button', 'run', 'Run query', icon('arrow'));
+    const form = el('form', 'query-form', el('div', '', icon('search'), input), submit);
+    const out = el('div', 'results');
+    const status = el('div', 'sr-only');
+    status.setAttribute('role', 'status');
+    const mode = el('p', 'muted', 'Deterministic snapshot queries · No live AI');
+    mode.id = 'mode';
+
+    function action(title, fn, symbol) {
+      const button = el('button', 'tool', ...(symbol ? [icon(symbol)] : []), title);
+      button.type = 'button';
+      button.onclick = fn;
+      return button;
     }
-    input.oninput = () => result.replaceChildren();
-    form.onsubmit = event => { event.preventDefault(); answer(); };
-    view.append(card('Ask a supported question',
-      note('This deterministic demo replays one saved question. No model or live query runs.'), form), result);
-    answer();
+    const history = el('div', 'recent');
+    const example = text => action(text, () => run(text));
+    const guide = el('div', 'guide',
+      el('div', '', el('h3', '', 'Measures'), note('Completed orders, revenue, AOV, observed or eligible buyers. Repeat count and rate use 30 days. Add “observed” for 2+ orders across the snapshot.'),
+        example('Tỷ lệ mua lại 30 ngày tại Việt Nam')),
+      el('div', '', el('h3', '', 'Dates'), note('Last week, last 7 or 30 days, today, yesterday, months or ISO dates. No dates means the full snapshot.'),
+        example('Orders 2026-06-15 to 2026-06-21')),
+      el('div', '', el('h3', '', 'Buyer filters'), note('VN / SG, web / store / CRM, buyer ID and first order value under 50 or 50+. Buyer dates select first orders. Daily totals have no buyer fields.'),
+        example('May cohort web repeat rate')));
+    const help = action('Supported queries', () => toggle(guide), 'help');
+    const recall = action('History', () => { updateHistory(); toggle(history); }, 'history');
+    function toggle(panel) {
+      for (const [section, button, id] of [[guide, help, 'guide'], [history, recall, 'history']]) {
+        section.id = id;
+        section.hidden = section !== panel || !section.hidden;
+        button.setAttribute('aria-controls', id);
+        button.setAttribute('aria-expanded', String(!section.hidden));
+      }
+    }
+    toggle();
+    const clear = action('Clear history', () => { recent = []; updateHistory(); toggle(); recall.focus(); });
+    function updateHistory() {
+      history.replaceChildren(...(recent.length ? [...recent.map(example), clear]
+        : [note('No recent queries in this tab.')]));
+    }
+    function run(text, initial = false) {
+      toggle();
+      input.value = text;
+      if (!initial) {
+        if (text.trim() && text.length <= engine.maxLength) {
+          recent = [text, ...recent.filter(item => item !== text)].slice(0, 6);
+        }
+        input.focus();
+      }
+      const result = engine.query(D, text);
+      if (result.status === 'answered') {
+        const details = engine.describe(result);
+        out.replaceChildren(report(result, details), evidence(result, details));
+        status.textContent = details.summary + '. ' + dateRange(result.plan.period);
+      } else {
+        const title = { clarify: 'Clarify the question', grain: 'Different data grains',
+          coverage: 'Outside snapshot coverage', unavailable: 'Data unavailable', unsupported: 'Unsupported question' }[result.kind];
+        const message = card(title, note(result.message), example('Orders last week'), example('June cohort repeat rate'));
+        message.classList.add('abstention');
+        out.replaceChildren(message);
+        status.textContent = title + '. ' + result.message;
+      }
+    }
+    input.oninput = () => { out.replaceChildren(); status.textContent = ''; };
+    input.onkeydown = event => {
+      if (event.key === 'Enter' && !event.isComposing) {
+        event.preventDefault();
+        form.requestSubmit();
+      }
+    };
+    form.onsubmit = event => { event.preventDefault(); run(input.value); };
+    const query = el('section', 'card query-box',
+      el('div', 'query-tools', mode, help, recall), guide, history, form,
+      el('div', 'examples', el('span', 'muted', 'Try'), example('Orders last week'),
+        example('Doanh thu 7 ngày qua'), example('June AOV'), example('30-day repeat rate')), status);
+    query.onkeydown = event => {
+      if (event.key === 'Escape' && (!guide.hidden || !history.hidden)) {
+        (guide.hidden ? recall : help).focus();
+        toggle();
+      }
+    };
+    view.append(query, out);
+    run(inspectQuestion || recent[0] || sample, true);
+    inspectQuestion = undefined;
   }
 
   function customers() {
@@ -356,10 +523,14 @@
       }
       next();
     };
+    const inspect = link('ask', 'text-link', 'Inspect exact evidence', icon('arrow'));
+    inspect.onclick = event => {
+      if (!event.ctrlKey && !event.metaKey && !event.shiftKey) inspectQuestion = tr.question;
+    };
     view.append(card('Execution journal', badge('Action: ' + tr.action, 'corner'),
       note('Replay highlights a recorded trace. This browser runs no agents or tools.'),
       el('div', 'controls', button, status), el('ol', 'steps', ...steps)),
-    card('Recorded answer', el('p', '', tr.answer), link('ask', 'text-link', 'Inspect exact evidence', icon('arrow'))));
+    card('Recorded answer', el('p', '', tr.answer), inspect));
   }
 
   function health() {
@@ -401,12 +572,13 @@
     for (const a of links) {
       if (a.dataset.view === page) {
         a.setAttribute('aria-current', 'page');
-        heading.textContent = page === 'ask' ? 'Ask AI' : a.textContent.trim();
+        heading.textContent = page === 'ask' ? 'Analytics Workbench' : a.textContent.trim();
       } else {
         a.removeAttribute('aria-current');
       }
     }
     document.title = 'SignalLake — ' + heading.textContent;
+    document.querySelector('.top .eyebrow').textContent = page === 'ask' ? 'Ask AI  /  EN + VI' : 'Retail analytics';
     panels[page]();
     window.scrollTo(0, 0);
   }

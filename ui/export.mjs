@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 const source = path.dirname(fileURLToPath(import.meta.url));
 // Only these reviewed bytes may leave the input directory. A synthetic flag
 // on its own cannot establish that arbitrary nested fields are safe to ship.
-const approved = '30b3ca63e1a034dd51db57c78303d14f82f6c4d16a176c3ba5fa23b4b3879aa6';
+const approved = new Set([
+  '30b3ca63e1a034dd51db57c78303d14f82f6c4d16a176c3ba5fa23b4b3879aa6', // Windows CRLF
+  'e560d3293f576a91a100bd711afa9ad7c02b5dd5a17406ed496a18933faa9fa0', // Git LF
+]);
 
 function validate(data) {
   function check(ok, field) {
@@ -42,7 +45,8 @@ function validate(data) {
     && rate.numerator === sum(data.cohorts, 'repeaters') && rate.value === rate.numerator / rate.denominator
     && data.customers.length === metrics.find(m => m.id === 'observed_customers')?.value
     && sum(data.revenue_daily, 'revenue') === metrics.find(m => m.id === 'observed_revenue')?.value
-    && sum(data.revenue_daily, 'revenue') === sum(data.customers, 'total_revenue'), 'metric reconciliation');
+    && sum(data.revenue_daily, 'revenue') === sum(data.customers, 'total_revenue')
+    && sum(data.revenue_daily, 'order_count') === sum(data.customers, 'orders'), 'metric reconciliation');
 
   check(rows(data.tables, t => hasText(t.name) && count(t.rows) && rows(t.columns, hasText)), 'tables');
   check(hasText(features?.grain) && hasText(features.label_boundary) && hasText(features.state), 'features');
@@ -58,7 +62,7 @@ function validate(data) {
 const [artifact, out] = process.argv.slice(2);
 if (!artifact || !out) throw new Error('Usage: node export.mjs <demo.json> <new-output-dir>');
 const bytes = fs.readFileSync(artifact);
-if (createHash('sha256').update(bytes).digest('hex') !== approved) {
+if (!approved.has(createHash('sha256').update(bytes).digest('hex'))) {
   throw new Error('Unapproved artifact SHA-256. Only the reviewed synthetic demo is allowed.');
 }
 const data = JSON.parse(bytes);
@@ -66,7 +70,7 @@ validate(data);
 
 const dest = path.resolve(out);
 fs.mkdirSync(dest); // Never merge with or overwrite an existing directory.
-for (const file of ['index.html', 'style.css', 'app.js']) {
+for (const file of ['index.html', 'style.css', 'query.js', 'app.js']) {
   fs.copyFileSync(path.join(source, file), path.join(dest, file), fs.constants.COPYFILE_EXCL);
 }
 const json = JSON.stringify(data).replaceAll('<', '\\u003c');

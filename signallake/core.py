@@ -4,6 +4,7 @@ import json
 import math
 import re
 import sqlite3
+import subprocess
 from collections import defaultdict
 from contextlib import contextmanager
 from copy import deepcopy
@@ -201,7 +202,7 @@ def export(db, as_of, snapshot_id, duplicate_count, future_count):
                    "columns":[r[1] for r in db.execute(f"PRAGMA table_info({t})")]} for t in TABLES],
         "features": {"grain":"customer at day 7", "label_boundary":"day 30, matured only", "state":"offline feature table; no fitted model"},
     }
-    artifact["trace"] = answer(artifact, "What is the 30-day repeat purchase rate?")
+    artifact["trace"] = _recorded_trace(artifact)
     return artifact
 
 def query_metric(artifact, metric_id):
@@ -222,17 +223,26 @@ def _matches_rate(numerator, denominator, value, repeats, eligible):
 
 
 def _verify_totals(artifact, as_of):
+    buyers = artifact["customers"]
     count = query_metric(artifact, "observed_customers")["value"]
-    if type(count) is not int or count != len(artifact["customers"]):
+    if type(count) is not int or count != len(buyers):
         return False
     daily = artifact["revenue_daily"]
-    if any(_parse_date(row["date"]) > as_of for row in daily):
+    dates = [_parse_date(row["date"]) for row in daily]
+    if dates != sorted(set(dates)) or (dates and dates[-1] > as_of):
+        return False
+    for rows, orders, amount in ((daily, "order_count", "revenue"), (buyers, "orders", "total_revenue")):
+        if any(type(r[orders]) is not int or r[orders] < 1 or type(r[amount]) not in (int, float)
+               or not math.isfinite(r[amount]) or r[amount] < 0 for r in rows):
+            return False
+    if sum(r["order_count"] for r in daily) != sum(r["orders"] for r in buyers):
         return False
     revenue = query_metric(artifact, "observed_revenue")["value"]
     # The JSON contains floating-point units. Allow only rounding from conversion out of cents.
     total = math.fsum(row["revenue"] for row in daily)
     return (type(revenue) in (int, float) and math.isfinite(revenue)
-            and math.isclose(revenue, total, rel_tol=1e-15))
+            and math.isclose(revenue, total, rel_tol=1e-15)
+            and math.isclose(revenue, math.fsum(r["total_revenue"] for r in buyers), rel_tol=1e-15))
 
 
 def _verify_repeat(artifact, metric):
@@ -279,9 +289,7 @@ def _verify_repeat(artifact, metric):
         metric["numerator"], metric["denominator"], metric["value"], repeats, eligible)
 
 
-def answer(artifact, question):
-    """Deterministic allowlist, no SQL from user, no LLM or external call."""
-    text=question.strip().casefold()
+def _checked_trace(artifact, question):
     trace={"question":question,"status":"abstained","steps":[],"answer":"","evidence":[],"action":"none"}
     quality = artifact.get("quality")
     passed = (isinstance(quality, dict) and quality.get("status") == "pass"
@@ -290,26 +298,66 @@ def answer(artifact, question):
     trace["steps"].append({"tool":"check_data_quality","status":"pass" if passed else "fail","output":"Pinned snapshot quality checked."})
     if not passed:
         trace["answer"]="Withheld: snapshot data quality failed."
-        return trace
-    if text != "what is the 30-day repeat purchase rate?":
-        trace["answer"]="Unsupported question. Choose the documented repeat purchase question. No action taken."
-        return trace
-    trace["steps"].append({"tool":"describe_metric","status":"pass","output":METRIC["description"]})
+        return trace, None
     try:
         m = query_metric(artifact, METRIC["id"])
         verified = _verify_repeat(artifact, m)
     except (KeyError, TypeError, ValueError, OverflowError):
         verified = False
     if not verified:
-        trace["steps"].append({"tool":"verify_evidence","status":"fail","output":"Inconsistent or missing repeat purchase evidence."})
-        trace["answer"] = "Withheld because the repeat purchase evidence could not be verified."
+        trace["steps"].append({"tool":"verify_evidence","status":"fail","output":"Inconsistent or missing snapshot evidence."})
+        trace["answer"] = "Withheld because the snapshot evidence could not be verified."
+        return trace, None
+    return trace, m
+
+
+def _recorded_trace(artifact):
+    """Keep the reviewed v1 Agent Studio recording reproducible with Python alone."""
+    trace, m = _checked_trace(artifact, "What is the 30-day repeat purchase rate?")
+    if m is None:
         return trace
+    trace["steps"].append({"tool":"describe_metric","status":"pass","output":METRIC["description"]})
     trace["steps"].append({"tool":"query_metric","status":"pass","output":f'{m["numerator"]}/{m["denominator"]} matured buyers; snapshot {m["snapshot_id"]}'})
     trace["evidence"].append({"metric_id":m["id"],"snapshot_id":m["snapshot_id"],"value":m["value"]})
     trace["steps"].append({"tool":"verify_evidence","status":"pass","output":"Numerator and denominator agree with versioned metric."})
     trace["status"]="answered"
     trace["answer"]=(f'{m["numerator"]} of {m["denominator"]} matured synthetic buyers repeated within days 1-30 ({m["value"]:.1%}).' if m["value"] is not None else "No matured buyers; repeat-purchase rate is undefined.")+" This is descriptive, not causal. No action taken."
     return trace
+
+
+def answer(artifact, question):
+    """Run the workbench engine on verified data. Only JSON crosses stdin/stdout."""
+    trace, metric = _checked_trace(artifact, question)
+    if metric is None:
+        return trace
+    script = Path(__file__).resolve().parents[1] / "ui" / "query-cli.cjs"
+    try:
+        proc = subprocess.run(
+            ["node", str(script)], input=json.dumps({"artifact": artifact, "question": question}, allow_nan=False),
+            capture_output=True, encoding="utf-8", check=True, timeout=10,
+        )
+        result = json.loads(proc.stdout)
+    except (OSError, subprocess.SubprocessError, ValueError, TypeError):
+        trace["steps"].append({"tool": "query_snapshot", "status": "fail", "output": "Query unavailable."})
+        trace["answer"] = "Could not run the local query engine. Check Node.js and the UI source files."
+        return trace
+    if result["status"] != "answered":
+        trace["answer"] = result["message"]
+        trace["steps"].append({"tool": "query_snapshot", "status": "abstained", "output": result["kind"]})
+        return trace
+    trace["status"] = "answered"
+    trace["steps"].append({"tool": "query_snapshot", "status": "pass", "output": result["formula"]})
+    plan = result["plan"]
+    period = plan["period"]
+    grain = "Order date" if plan["source"] == "revenue_daily" else "First order date"
+    filters = ", ".join(f"{key}={value}" for key, value in plan["filters"].items())
+    scope = f'{grain} {period["start"]} to {period["end"]} ({period["label"]})'
+    if filters:
+        scope += f", {filters}"
+    trace["answer"] = f'{result["summary"]}. {scope}. As of {result["as_of"]}. {result["caveat"]}'
+    trace["evidence"].append(result)
+    return trace
+
 
 def write_artifact(path, artifact):
     path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)

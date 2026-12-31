@@ -4,6 +4,7 @@ import hashlib
 import http.server
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -14,10 +15,13 @@ from contextlib import contextmanager
 from playwright.sync_api import expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parent
-SHA = "30b3ca63e1a034dd51db57c78303d14f82f6c4d16a176c3ba5fa23b4b3879aa6"
-FILES = {"index.html", "style.css", "app.js", "data.js"}
+APPROVED = {
+    "30b3ca63e1a034dd51db57c78303d14f82f6c4d16a176c3ba5fa23b4b3879aa6",
+    "e560d3293f576a91a100bd711afa9ad7c02b5dd5a17406ed496a18933faa9fa0",
+}
+FILES = {"index.html", "style.css", "app.js", "query.js", "data.js"}
 ROUTES = {
-    "overview": "Overview", "ask": "Ask AI", "customers": "Customer 360",
+    "overview": "Overview", "ask": "Analytics Workbench", "customers": "Customer 360",
     "metrics": "Metric Explorer", "lakehouse": "Lakehouse Explorer",
     "intelligence": "Intelligence Lab", "agents": "Agent Studio", "health": "Data Health",
 }
@@ -25,7 +29,8 @@ ROUTES = {
 
 def check_data(artifact):
     raw = artifact.read_bytes()
-    assert hashlib.sha256(raw).hexdigest() == SHA, "Expected the reviewed demo.json"
+    sha = hashlib.sha256(raw).hexdigest()
+    assert sha in APPROVED, "Expected the reviewed demo.json"
     d = json.loads(raw)
     assert d["snapshot"] == {"id": "c35f3c161710d231989d", "as_of": "2026-06-30",
                              "synthetic": True, "currency": "fictional units"}
@@ -51,7 +56,7 @@ def check_data(artifact):
     assert d["trace"]["evidence"] == [{"metric_id": rate["id"], "snapshot_id": d["snapshot"]["id"],
                                       "value": 0.4375}]
     assert d["trace"]["action"] == "none"
-    print(f"PASS SHA-256 {SHA} · 80 observed · 28/64 = 43.75% · 5,333 fictional units", flush=True)
+    print(f"PASS SHA-256 {sha} · 80 observed · 28/64 = 43.75% · 5,333 fictional units", flush=True)
     return d
 
 
@@ -60,18 +65,29 @@ def check_export(artifact, tmp, data):
     cmd = ["node", ROOT / "export.mjs"]
     subprocess.run([*cmd, artifact, out], check=True)
     assert {p.name for p in out.iterdir()} == FILES
+    for file in FILES - {"data.js"}:
+        assert (out / file).read_bytes() == (ROOT / file).read_bytes(), file
     script = (out / "data.js").read_text(encoding="utf-8")
     assert script.startswith("window.SIGNALLAKE_DEMO = ") and "<" not in script
     assert json.loads(script.split(" = ", 1)[1].rstrip(";\n")) == data
+    alternate = tmp / "other-eol.json"
+    raw = artifact.read_bytes()
+    alternate.write_bytes(raw.replace(b"\r\n", b"\n") if b"\r\n" in raw else raw.replace(b"\n", b"\r\n"))
+    other = tmp / "other-site"
+    subprocess.run([*cmd, alternate, other], check=True, capture_output=True)
+    for file in FILES:
+        assert (out / file).read_bytes() == (other / file).read_bytes()
     assert subprocess.run([*cmd, artifact, out], capture_output=True).returncode != 0
     rejected = tmp / "rejected"
     changed = tmp / "changed.json"
     changed.write_text(json.dumps({**data, "extra": "</script><script>throw 1</script>"}), encoding="utf-8")
-    for bad in (ROOT / "ui-test-fixture.json", changed):
+    reformatted = tmp / "reformatted.json"
+    reformatted.write_text(json.dumps(data), encoding="utf-8")
+    for bad in (ROOT / "ui-test-fixture.json", changed, reformatted):
         result = subprocess.run([*cmd, bad, rejected], capture_output=True)
         assert result.returncode != 0 and b"Unapproved artifact" in result.stderr
         assert not rejected.exists()
-    print("PASS exact four-file export, refused overwrite, incomplete fixture and extra payload", flush=True)
+    print("PASS exact five-file export, refused overwrite, incomplete fixture and extra payload", flush=True)
     return out
 
 
@@ -134,7 +150,7 @@ def open_page(browser, origin, width):
 
 def check_width(page):
     overflow = page.evaluate("""() => [...document.querySelectorAll(
-        'html, .rail, .card, .grid, .table-scroll, .controls, input'
+        'html, .rail, .card, .grid, .table-scroll, .controls, input, textarea, .bucket-plot, .analysis, .primary, .bucket-plot strong'
     )].filter(e => e.scrollWidth > e.clientWidth + 1)
       .map(e => [e.tagName, e.className, e.scrollWidth, e.clientWidth])""")
     assert not overflow, (page.url, page.viewport_size, overflow)
@@ -149,6 +165,142 @@ def navigate(page, route):
         link.tap()
     else:
         link.click()
+
+
+def check_workbench(page, d):
+    view = page.locator("#view")
+    question = page.get_by_role("textbox", name="Question")
+    run = page.get_by_role("button", name="Run query")
+    guide = page.get_by_role("button", name="Supported queries")
+    history = page.get_by_role("button", name="History", exact=True)
+    rows = page.get_by_role("table", name="Source rows").locator("tbody tr")
+    chart = view.get_by_role("img")
+    answer = view.locator(".answer")
+    stats = view.locator("dd")
+    status = view.get_by_role("status")
+    dates = view.locator(".interpretation")
+    expect(question).to_have_value("total purchase lastweek")
+    expect(question).to_have_accessible_description("Deterministic snapshot queries · No live AI")
+    expect(answer).to_have_text("1")
+    expect(dates).to_contain_text("Jun 22 – 28, 2026")
+    expect(dates).to_contain_text("Previous week · Mon–Sun")
+    expect(view.locator(".math")).to_have_text("Σ order_count = 1")
+    expect(stats).to_have_text(["30 u", "30 u"])
+    expect(view.locator(".evidence")).to_contain_text("revenue_daily")
+    expect(rows).to_have_count(1)
+    expect(rows.locator("td")).to_have_text(["2026-06-24", "1", "30"])
+    expect(view.locator(".bucket-plot strong")).to_have_text(["0", "0", "1", "0", "0", "0", "0"])
+    expect(chart).to_have_attribute("aria-label", re.compile("Jun 24, 2026 · 1"))
+    expect(status).to_contain_text("1 completed order · 30 fictional units")
+    assert "connect-src 'none'" in page.locator('meta[http-equiv=Content-Security-Policy]').get_attribute("content")
+
+    # Native controls, keyboard disclosure, selection, submission and stale-answer removal.
+    guide.press("Enter")
+    expect(guide).to_have_attribute("aria-expanded", "true")
+    expect(view.locator(".guide")).to_contain_text("Daily totals have no buyer fields")
+    check_width(page)
+    guide.press("Escape")
+    expect(guide).to_be_focused()
+    expect(guide).to_have_attribute("aria-expanded", "false")
+    guide.press("Tab")
+    expect(history).to_be_focused()
+    history.press("Tab")
+    expect(question).to_be_focused()
+    question.fill("Doanh thu 7 ngày qua")
+    expect(answer).to_have_count(0)
+    expect(rows).to_have_count(0)
+    question.press("Tab")
+    expect(run).to_be_focused()
+    run.press("Space")
+    expect(question).to_be_focused()
+    expect(dates).to_contain_text("Jun 24 – 30, 2026")
+    expect(dates).to_contain_text("Trailing 7 days")
+    expect(answer).to_have_text("30 u")
+    expect(view.locator(".bucket-plot strong")).to_have_text(["30", "0", "0", "0", "0", "0", "0"])
+
+    def submit(text):
+        question.fill(text)
+        question.press("Enter")
+        check_width(page)
+
+    submit(d["trace"]["question"])
+    expect(answer).to_have_text("43.75%")
+    expect(view.locator(".math")).to_have_text("28 repeaters ÷ 64 eligible = 43.75%")
+    expect(stats).to_have_text(["80", "64", "28"])
+    expect(rows).to_have_count(80)
+    expect(view.locator(".bucket-plot strong")).to_have_text(["50%", "50%", "50%", "25%", "N/A"])
+    expect(view.locator(".source-snapshot")).to_have_text(d["snapshot"]["id"])
+    expect(view.get_by_role("region", name="Scroll evidence rows")).to_have_attribute("tabindex", "0")
+    submit("Tỷ lệ mua lại trong 30 ngày tháng 6")
+    expect(answer).to_have_text("N/A")
+    expect(stats).to_have_text(["16", "0", "0"])
+    expect(view.locator(".math")).to_have_text("0 repeaters ÷ 0 eligible = N/A")
+    expect(view).to_contain_text("No eligible buyers. The rate is undefined.")
+    expect(rows).to_have_count(16)
+    expect(rows.get_by_text("Pending", exact=True)).to_have_count(16)
+    submit("observed repeat rate")
+    expect(answer).to_have_text("50%")
+    expect(view.locator(".math")).to_have_text("40 with 2+ orders ÷ 80 observed = 50%")
+    expect(rows.first.locator("td").last).to_have_text("3")
+    submit("VN web repeat rate")
+    expect(dates).to_contain_text("Country · VN")
+    expect(dates).to_contain_text("Channel · web")
+    expect(answer).to_have_text("66.67%")
+    expect(stats).to_have_text(["15", "12", "8"])
+    expect(rows).to_have_count(15)
+    expect(rows.first.locator("td")).to_have_text(["SYN-02-000", "2026-02-01", "web", "VN", "under_50", "1", "1"])
+    submit("June AOV")
+    expect(view.locator(".math")).to_have_text("1027 u ÷ 23 orders ≈ 44.65 u")
+    expect(rows).to_have_count(16)
+    submit("orders today")
+    expect(answer).to_have_text("0")
+    expect(stats).to_have_text(["0 u", "N/A"])
+    expect(view).to_contain_text("No matching rows")
+    submit("revenue from 2026-06-15 to 2026-06-21")
+    expect(answer).to_have_text("110 u")
+    expect(rows.locator("td:first-child")).to_have_text(["2026-06-16", "2026-06-17", "2026-06-21"])
+    for text, reason in [
+        ("unsupported", "Unsupported question"),
+        ("sales", "Clarify the question"),
+        ("orders 2026-07", "Outside snapshot coverage"),
+        ("web orders last week", "Different data grains"),
+        ("SELECT * FROM customers", "Unsupported question"),
+    ]:
+        submit(text)
+        expect(view.locator(".abstention")).to_contain_text(reason)
+        expect(answer).to_have_count(0)
+        expect(chart).to_have_count(0)
+        expect(rows).to_have_count(0)
+        expect(status).to_contain_text(reason)
+
+    hostile = '<img src=x onerror="window.attacked=1"><script>alert(1)</script>'
+    question.fill(hostile)
+    run.click()
+    expect(status).to_contain_text("Unsupported question")
+    history.press("Space")
+    recent = view.locator(".recent")
+    expect(recent.get_by_role("button")).to_have_count(7)  # six queries and Clear
+    expect(recent.get_by_role("button").first).to_have_text(hostile)
+    expect(view.locator("img,script")).to_have_count(0)
+    assert page.evaluate("window.attacked === undefined")
+    check_width(page)
+    recent.get_by_role("button").first.press("Enter")
+    expect(question).to_be_focused()
+    expect(question).to_have_value(hostile)
+    expect(history).to_have_attribute("aria-expanded", "false")
+    view.get_by_role("button", name="June cohort repeat rate").click()
+    expect(answer).to_have_text("N/A")
+    history.click()
+    recent.get_by_role("button", name="Clear history").click()
+    expect(history).to_be_focused()
+    history.click()
+    expect(recent).to_contain_text("No recent queries")
+    history.press("Escape")
+    guide.click()
+    view.get_by_role("button", name="May cohort web repeat rate").click()
+    expect(answer).to_have_text("33.33%")
+    expect(rows).to_have_count(6)
+    expect(guide).to_have_attribute("aria-expanded", "false")
 
 
 def check_view(page, route, d):
@@ -170,22 +322,7 @@ def check_view(page, route, d):
         slider.press("End")
         expect(slider).to_have_attribute("aria-valuetext", "Jun 24, 2026, 30 fictional units, 1 order")
     elif route == "ask":
-        tr = d["trace"]
-        question = page.get_by_role("textbox", name="Question")
-        expect(question).to_have_value(tr["question"])
-        expect(view.locator(".answer")).to_have_text(tr["answer"])
-        question.fill("unsupported")
-        expect(view.locator(".answer")).to_have_count(0)
-        page.get_by_role("button", name="Inspect answer").click()
-        expect(view).to_contain_text("Unsupported question")
-        expect(view).not_to_contain_text(tr["answer"])
-        expect(view).not_to_contain_text("43.75%")
-        check_width(page)
-        page.get_by_role("button", name="Use supplied question").click()
-        question.press("Enter")
-        expect(view.locator(".answer")).to_have_text(tr["answer"])
-        expect(view.locator("dd")).to_have_text(["43.75%", "28 / 64", "ru1_conversion_rate_30d · v1",
-                                                d["snapshot"]["id"]])
+        check_workbench(page, d)
     elif route == "customers":
         rows = view.locator("tbody tr")
         expect(rows).to_have_count(80)
@@ -268,10 +405,17 @@ def smoke(browser, origin, width, data):
     page.go_back()
     expect(page.locator("#heading")).to_have_text("Agent Studio")
     expect(page.locator(".trace")).to_contain_text("Ready")
+    page.get_by_role("link", name="Inspect exact evidence").click()
+    expect(page.locator("#heading")).to_be_focused()
+    expect(page.get_by_role("textbox", name="Question")).to_have_value(data["trace"]["question"])
+    expect(page.locator(".answer")).to_have_text("43.75%")
+    expect(page.locator(".source-title")).to_contain_text("ru1_conversion_rate_30d · v1")
+    expect(page.locator(".buyer-rows tbody tr")).to_have_count(80)
+    check_width(page)
     page.context.close()
-    assert not errors and len(urls) == 4, (urls, errors)
-    print(f"PASS {width}x850 · 8 routes · exact evidence, abstention, filter, denominators, schemas, "
-          "stop/replay, history · 0 console/page errors · 0 horizontal overflow · 4 local requests only", flush=True)
+    assert not errors and len(urls) == len(FILES), (urls, errors)
+    print(f"PASS {width}x850 · 8 routes · EN/VI, math, keyboard, XSS, evidence, abstention, filter, denominators, schemas, "
+          "stop/replay, history · 0 console/page errors · 0 horizontal overflow · 5 local requests only", flush=True)
 
 
 def main():
